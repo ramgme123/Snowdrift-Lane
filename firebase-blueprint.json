@@ -1,0 +1,453 @@
+{
+  "entities": {
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "Cloud save profile and upgrade progression for a player (no PII stored).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player chosen cozy callsign.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "snowflakes": {
+          "type": "number",
+          "description": "Current spendable snowflake currency."
+        },
+        "totalSnowCleared": {
+          "type": "number",
+          "description": "Lifetime snow tiles cleared."
+        },
+        "highScore": {
+          "type": "number",
+          "description": "Best single-run score."
+        },
+        "highestCombo": {
+          "type": "number",
+          "description": "Highest combo multiplier achieved."
+        },
+        "levelsCompleted": {
+          "type": "number",
+          "description": "Total neighborhoods cleared."
+        },
+        "bladeLevel": {
+          "type": "number",
+          "description": "Plow blade width upgrade level (1-10)."
+        },
+        "speedLevel": {
+          "type": "number",
+          "description": "Engine torque upgrade level (1-10)."
+        },
+        "comboLevel": {
+          "type": "number",
+          "description": "Combo warmth duration upgrade level (1-10)."
+        },
+        "magnetLevel": {
+          "type": "number",
+          "description": "Snowflake magnet aura upgrade level (1-10)."
+        },
+        "crewLevel": {
+          "type": "number",
+          "description": "Offline plow crew upgrade level (0-10)."
+        },
+        "buddyLevel": {
+          "type": "number",
+          "description": "Autonomous mini-plow buddy upgrade level (0-10)."
+        },
+        "giftsOpened": {
+          "type": "number",
+          "description": "Lifetime mystery gift crates opened."
+        },
+        "weatherMode": {
+          "type": "string",
+          "enum": ["auto", "morning", "flurry", "sunset", "aurora"],
+          "description": "Dynamic weather preference."
+        },
+        "truckColor": {
+          "type": "string",
+          "enum": ["coral", "mint", "lavender", "butter", "cocoa", "peppermint", "holly", "starlight"],
+          "description": "Selected pastel or festive event truck finish."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "es", "fr", "ja", "hi"],
+          "description": "Preferred UI language code."
+        },
+        "darkMode": {
+          "type": "boolean",
+          "description": "Twilight dark mode preference."
+        },
+        "lastActiveMs": {
+          "type": "number",
+          "description": "Client epoch ms used for offline progression calculation."
+        },
+        "streakDays": {
+          "type": "number",
+          "description": "Consecutive calendar days played."
+        },
+        "lastStreakDate": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Last calendar date played (YYYY-MM-DD)."
+        },
+        "streakClaimedDate": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Last calendar date daily streak reward was claimed (YYYY-MM-DD or empty)."
+        },
+        "streakMultiplier": {
+          "type": "number",
+          "description": "Permanent flake multiplier granted by consecutive daily streak."
+        },
+        "equippedSnowman": {
+          "type": "string",
+          "enum": ["classic", "cocoa_chef", "aurora_wizard", "royal_frost"],
+          "description": "Currently equipped Snowman Companion style."
+        },
+        "unlockedSnowmen": {
+          "type": "array",
+          "description": "Unlocked Snowman Companion style IDs (max 8)."
+        },
+        "snowmanScarfColor": {
+          "type": "string",
+          "enum": ["coral", "mint", "lavender", "butter", "gold"],
+          "description": "Snowman Companion scarf palette."
+        },
+        "equippedPet": {
+          "type": "string",
+          "enum": ["none", "penguin", "husky", "fox", "polar_cub"],
+          "description": "Currently equipped Cozy Pet companion."
+        },
+        "unlockedPets": {
+          "type": "array",
+          "description": "Unlocked Cozy Pet IDs (max 8)."
+        },
+        "petAccessoryColor": {
+          "type": "string",
+          "enum": ["coral", "mint", "lavender", "butter", "gold"],
+          "description": "Cozy Pet collar/scarf tint."
+        },
+        "claimedFestivalIds": {
+          "type": "array",
+          "description": "Claimed Winter Festival event reward IDs (max 16)."
+        },
+        "ambientEnabled": {
+          "type": "boolean",
+          "description": "Ambient soundscape toggle independent of SFX/music."
+        },
+        "blizzardIntensity": {
+          "type": "number",
+          "description": "Snowfall & fog density multiplier (0.2 to 2.0)."
+        },
+        "lastWheelSpinDate": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Last calendar date Daily Lucky Wheel was spun (YYYY-MM-DD or empty)."
+        },
+        "dailyWeatherBonusDate": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Last calendar date Daily Seed Weather bonus was claimed (YYYY-MM-DD or empty)."
+        },
+        "activeVariant": {
+          "type": "string",
+          "enum": ["none", "frost_chrome", "rose_quartz", "aurora_gold"],
+          "description": "Currently equipped rare cosmetic variant finish."
+        },
+        "unlockedVariants": {
+          "type": "array",
+          "description": "Unlocked rare cosmetic truck variants (max 6)."
+        },
+        "unlockedSeeds": {
+          "type": "array",
+          "description": "Visited/unlocked neighborhood seed codes for persistent mini-map grid (max 24)."
+        },
+        "worldTheme": {
+          "type": "string",
+          "enum": ["winter", "jungle", "desert", "ocean", "sakura"],
+          "description": "Active stylized 3D world theme."
+        },
+        "heavyBlizzardMode": {
+          "type": "boolean",
+          "description": "Heavy Blizzard challenge mode toggle."
+        },
+        "radioStation": {
+          "type": "string",
+          "enum": ["winter_chill", "hearth_lofi", "frost_synth", "sakura_beats", "aurora_8d"],
+          "description": "Selected Cozy Lo-Fi Radio station."
+        },
+        "radioPlaying": {
+          "type": "boolean",
+          "description": "Whether Cozy Lo-Fi Radio playback is active."
+        },
+        "spatial8dEnabled": {
+          "type": "boolean",
+          "description": "8D Spatial Auto-Pan audio toggle."
+        },
+        "dailyChallengeDoneDate": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Last calendar date Daily Challenge was completed (YYYY-MM-DD or empty)."
+        },
+        "tempCosmeticReward": {
+          "type": "string",
+          "enum": ["", "halo_aura", "sakura_crown", "neon_underglow", "rainbow_plow"],
+          "description": "Equipped temporary 3D aura/cosmetic reward."
+        },
+        "tempCosmeticExpiresDate": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Expiration date key for temporary cosmetic reward."
+        },
+        "adsWatchedCount": {
+          "type": "number",
+          "description": "Count of rewarded sponsor clips watched."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "snowflakes",
+        "totalSnowCleared",
+        "highScore",
+        "highestCombo",
+        "levelsCompleted",
+        "bladeLevel",
+        "speedLevel",
+        "comboLevel",
+        "magnetLevel",
+        "crewLevel",
+        "buddyLevel",
+        "giftsOpened",
+        "weatherMode",
+        "truckColor",
+        "language",
+        "darkMode",
+        "lastActiveMs",
+        "streakDays",
+        "lastStreakDate",
+        "streakClaimedDate",
+        "streakMultiplier",
+        "equippedSnowman",
+        "unlockedSnowmen",
+        "snowmanScarfColor",
+        "equippedPet",
+        "unlockedPets",
+        "petAccessoryColor",
+        "claimedFestivalIds",
+        "ambientEnabled",
+        "blizzardIntensity",
+        "lastWheelSpinDate",
+        "dailyWeatherBonusDate",
+        "activeVariant",
+        "unlockedVariants",
+        "unlockedSeeds",
+        "worldTheme",
+        "heavyBlizzardMode",
+        "radioStation",
+        "radioPlaying",
+        "spatial8dEnabled",
+        "dailyChallengeDoneDate",
+        "tempCosmeticReward",
+        "tempCosmeticExpiresDate",
+        "adsWatchedCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RunHistoryEntry": {
+      "title": "RunHistoryEntry",
+      "description": "Historical record of a cleared winter neighborhood run.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "neighborhoodName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "seed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "biome": {
+          "type": "string",
+          "enum": ["dawn", "twilight", "frost"]
+        },
+        "score": {
+          "type": "number"
+        },
+        "snowClearedPct": {
+          "type": "number"
+        },
+        "maxCombo": {
+          "type": "number"
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "neighborhoodName",
+        "seed",
+        "biome",
+        "score",
+        "snowClearedPct",
+        "maxCombo",
+        "durationSec",
+        "createdAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public global leaderboard entry keyed by userId (zero PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "highScore": {
+          "type": "number"
+        },
+        "totalSnowCleared": {
+          "type": "number"
+        },
+        "highestCombo": {
+          "type": "number"
+        },
+        "levelsCompleted": {
+          "type": "number"
+        },
+        "truckColor": {
+          "type": "string",
+          "enum": ["coral", "mint", "lavender", "butter", "cocoa", "peppermint", "holly", "starlight"]
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "highScore",
+        "totalSnowCleared",
+        "highestCombo",
+        "levelsCompleted",
+        "truckColor",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GlobalEventProgress": {
+      "title": "GlobalEventProgress",
+      "description": "Shared seasonal community snow-clearing goal state.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "goalSnow": {
+          "type": "number"
+        },
+        "totalSnowCleared": {
+          "type": "number"
+        },
+        "contributorsCount": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "eventId",
+        "title",
+        "goalSnow",
+        "totalSnowCleared",
+        "contributorsCount",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProgress"
+      },
+      "description": "Owner-only cloud save document for Snowdrift Lane progression."
+    },
+    "/users/{userId}/runs/{runId}": {
+      "schema": {
+        "$ref": "#/entities/RunHistoryEntry"
+      },
+      "description": "Owner-only subcollection of historical neighborhood runs."
+    },
+    "/leaderboard/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Global leaderboard entries indexed by owner UID with public opt-in flag."
+    },
+    "/events/{eventId}": {
+      "schema": {
+        "$ref": "#/entities/GlobalEventProgress"
+      },
+      "description": "Shared Global Seasonal Event progress document."
+    }
+  }
+}

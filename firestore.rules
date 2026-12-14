@@ -1,0 +1,367 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isValidTruckColor(c) {
+      return c in ['coral', 'mint', 'lavender', 'butter', 'cocoa', 'peppermint', 'holly', 'starlight'];
+    }
+
+    function isValidLanguage(lang) {
+      return lang in ['en', 'es', 'fr', 'ja', 'hi'];
+    }
+
+    function isValidBiome(b) {
+      return b in ['dawn', 'twilight', 'frost'];
+    }
+
+    function isValidWeatherMode(w) {
+      return w in ['auto', 'morning', 'flurry', 'sunset', 'aurora'];
+    }
+
+    function isValidSnowmanStyle(s) {
+      return s in ['classic', 'cocoa_chef', 'aurora_wizard', 'royal_frost'];
+    }
+
+    function isValidPetKind(p) {
+      return p in ['none', 'penguin', 'husky', 'fox', 'polar_cub'];
+    }
+
+    function isValidAccessoryColor(c) {
+      return c in ['coral', 'mint', 'lavender', 'butter', 'gold'];
+    }
+
+    function isValidCosmeticVariant(v) {
+      return v in ['none', 'frost_chrome', 'rose_quartz', 'aurora_gold'];
+    }
+
+    function isValidWorldTheme(t) {
+      return t in ['winter', 'jungle', 'desert', 'ocean', 'sakura'];
+    }
+
+    function isValidRadioStation(s) {
+      return s in ['winter_chill', 'hearth_lofi', 'frost_synth', 'sakura_beats', 'aurora_8d'];
+    }
+
+    function isValidTempCosmetic(c) {
+      return c in ['', 'halo_aura', 'sakura_crown', 'neon_underglow', 'rainbow_plow'];
+    }
+
+    function isValidUserKeys(data) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'snowflakes', 'totalSnowCleared',
+          'highScore', 'highestCombo', 'levelsCompleted',
+          'bladeLevel', 'speedLevel', 'comboLevel', 'magnetLevel', 'crewLevel',
+          'buddyLevel', 'giftsOpened', 'weatherMode',
+          'truckColor', 'language', 'darkMode', 'lastActiveMs',
+          'streakDays', 'lastStreakDate', 'streakClaimedDate', 'streakMultiplier',
+          'equippedSnowman', 'unlockedSnowmen', 'snowmanScarfColor',
+          'equippedPet', 'unlockedPets', 'petAccessoryColor',
+          'claimedFestivalIds',
+          'ambientEnabled', 'blizzardIntensity', 'lastWheelSpinDate', 'dailyWeatherBonusDate',
+          'activeVariant', 'unlockedVariants', 'unlockedSeeds',
+          'worldTheme', 'heavyBlizzardMode', 'radioStation', 'radioPlaying',
+          'spatial8dEnabled', 'dailyChallengeDoneDate', 'tempCosmeticReward',
+          'tempCosmeticExpiresDate', 'adsWatchedCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'snowflakes', 'totalSnowCleared',
+          'highScore', 'highestCombo', 'levelsCompleted',
+          'bladeLevel', 'speedLevel', 'comboLevel', 'magnetLevel', 'crewLevel',
+          'buddyLevel', 'giftsOpened', 'weatherMode',
+          'truckColor', 'language', 'darkMode', 'lastActiveMs',
+          'streakDays', 'lastStreakDate', 'streakClaimedDate', 'streakMultiplier',
+          'equippedSnowman', 'unlockedSnowmen', 'snowmanScarfColor',
+          'equippedPet', 'unlockedPets', 'petAccessoryColor',
+          'claimedFestivalIds',
+          'ambientEnabled', 'blizzardIntensity', 'lastWheelSpinDate', 'dailyWeatherBonusDate',
+          'activeVariant', 'unlockedVariants', 'unlockedSeeds',
+          'worldTheme', 'heavyBlizzardMode', 'radioStation', 'radioPlaying',
+          'spatial8dEnabled', 'dailyChallengeDoneDate', 'tempCosmeticReward',
+          'tempCosmeticExpiresDate', 'adsWatchedCount',
+          'createdAt', 'updatedAt'
+        ]);
+    }
+
+    function isValidUserStats(data) {
+      return (isValidId(data.ownerId) && data.ownerId == request.auth.uid)
+        && (data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40)
+        && (data.snowflakes is number && data.snowflakes >= 0 && data.snowflakes <= 1000000000)
+        && (data.totalSnowCleared is number && data.totalSnowCleared >= 0 && data.totalSnowCleared <= 1000000000)
+        && (data.highScore is number && data.highScore >= 0 && data.highScore <= 1000000000)
+        && (data.highestCombo is number && data.highestCombo >= 1 && data.highestCombo <= 1000)
+        && (data.levelsCompleted is number && data.levelsCompleted >= 0 && data.levelsCompleted <= 1000000)
+        && (data.bladeLevel is number && data.bladeLevel >= 1 && data.bladeLevel <= 10)
+        && (data.speedLevel is number && data.speedLevel >= 1 && data.speedLevel <= 10)
+        && (data.comboLevel is number && data.comboLevel >= 1 && data.comboLevel <= 10)
+        && (data.magnetLevel is number && data.magnetLevel >= 1 && data.magnetLevel <= 10)
+        && (data.crewLevel is number && data.crewLevel >= 0 && data.crewLevel <= 10)
+        && (data.buddyLevel is number && data.buddyLevel >= 0 && data.buddyLevel <= 10)
+        && (data.giftsOpened is number && data.giftsOpened >= 0 && data.giftsOpened <= 1000000);
+    }
+
+    function isValidUserPrefsAndStreak(data) {
+      return isValidWeatherMode(data.weatherMode)
+        && isValidTruckColor(data.truckColor)
+        && isValidLanguage(data.language)
+        && (data.darkMode is bool)
+        && (data.ambientEnabled is bool)
+        && (data.blizzardIntensity is number && data.blizzardIntensity >= 0.2 && data.blizzardIntensity <= 2.0)
+        && (data.lastActiveMs is number && data.lastActiveMs >= 0)
+        && (data.streakDays is number && data.streakDays >= 1 && data.streakDays <= 3650)
+        && (data.lastStreakDate is string && data.lastStreakDate.size() <= 16)
+        && (data.streakClaimedDate is string && data.streakClaimedDate.size() <= 16)
+        && (data.lastWheelSpinDate is string && data.lastWheelSpinDate.size() <= 16)
+        && (data.dailyWeatherBonusDate is string && data.dailyWeatherBonusDate.size() <= 16)
+        && (data.streakMultiplier is number && data.streakMultiplier >= 1 && data.streakMultiplier <= 3)
+        && (data.createdAt is timestamp)
+        && (data.updatedAt is timestamp);
+    }
+
+    function isValidUserCollections(data) {
+      return isValidSnowmanStyle(data.equippedSnowman)
+        && (data.unlockedSnowmen is list && data.unlockedSnowmen.size() >= 1 && data.unlockedSnowmen.size() <= 8)
+        && (data.unlockedSnowmen[0] is string)
+        && data.unlockedSnowmen.hasOnly(['classic', 'cocoa_chef', 'aurora_wizard', 'royal_frost'])
+        && isValidAccessoryColor(data.snowmanScarfColor)
+        && isValidPetKind(data.equippedPet)
+        && (data.unlockedPets is list && data.unlockedPets.size() <= 8)
+        && (data.unlockedPets.size() == 0 || data.unlockedPets[0] is string)
+        && data.unlockedPets.hasOnly(['penguin', 'husky', 'fox', 'polar_cub'])
+        && isValidAccessoryColor(data.petAccessoryColor)
+        && (data.claimedFestivalIds is list && data.claimedFestivalIds.size() <= 16)
+        && (data.claimedFestivalIds.size() == 0 || data.claimedFestivalIds[0] is string)
+        && data.claimedFestivalIds.hasOnly([
+          'fest_frost_kickoff',
+          'fest_aurora_night',
+          'fest_peppermint_parade',
+          'fest_solstice_gala',
+          'fest_cocoa_carols',
+          'fest_newyear_sprint'
+        ])
+        && isValidCosmeticVariant(data.activeVariant)
+        && (data.unlockedVariants is list && data.unlockedVariants.size() <= 6)
+        && (data.unlockedVariants.size() == 0 || data.unlockedVariants[0] is string)
+        && data.unlockedVariants.hasOnly(['frost_chrome', 'rose_quartz', 'aurora_gold'])
+        && (data.unlockedSeeds is list && data.unlockedSeeds.size() <= 24)
+        && (data.unlockedSeeds.size() == 0 || (data.unlockedSeeds[0] is string && data.unlockedSeeds[0].size() <= 32));
+    }
+
+    function isValidUserThemeAndChallenge(data) {
+      return isValidWorldTheme(data.worldTheme)
+        && (data.heavyBlizzardMode is bool)
+        && isValidRadioStation(data.radioStation)
+        && (data.radioPlaying is bool)
+        && (data.spatial8dEnabled is bool)
+        && (data.dailyChallengeDoneDate is string && data.dailyChallengeDoneDate.size() <= 16)
+        && isValidTempCosmetic(data.tempCosmeticReward)
+        && (data.tempCosmeticExpiresDate is string && data.tempCosmeticExpiresDate.size() <= 16)
+        && (data.adsWatchedCount is number && data.adsWatchedCount >= 0 && data.adsWatchedCount <= 1000000);
+    }
+
+    function isValidUserProgress(data) {
+      return isValidUserKeys(data)
+        && isValidUserStats(data)
+        && isValidUserPrefsAndStreak(data)
+        && isValidUserCollections(data)
+        && isValidUserThemeAndChallenge(data);
+    }
+
+    function isValidRunHistoryEntry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'neighborhoodName', 'seed', 'biome',
+          'score', 'snowClearedPct', 'maxCombo', 'durationSec', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'neighborhoodName', 'seed', 'biome',
+          'score', 'snowClearedPct', 'maxCombo', 'durationSec', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.neighborhoodName is string && data.neighborhoodName.size() >= 1 && data.neighborhoodName.size() <= 60
+        && data.seed is string && data.seed.size() >= 1 && data.seed.size() <= 32
+        && data.biome is string && isValidBiome(data.biome)
+        && data.score is number && data.score >= 0 && data.score <= 1000000000
+        && data.snowClearedPct is number && data.snowClearedPct >= 0 && data.snowClearedPct <= 100
+        && data.maxCombo is number && data.maxCombo >= 1 && data.maxCombo <= 1000
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 86400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'highScore', 'totalSnowCleared',
+          'highestCombo', 'levelsCompleted', 'truckColor', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'highScore', 'totalSnowCleared',
+          'highestCombo', 'levelsCompleted', 'truckColor', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && data.highScore is number && data.highScore >= 0 && data.highScore <= 1000000000
+        && data.totalSnowCleared is number && data.totalSnowCleared >= 0 && data.totalSnowCleared <= 1000000000
+        && data.highestCombo is number && data.highestCombo >= 1 && data.highestCombo <= 1000
+        && data.levelsCompleted is number && data.levelsCompleted >= 0 && data.levelsCompleted <= 1000000
+        && data.truckColor is string && isValidTruckColor(data.truckColor)
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGlobalEvent(data) {
+      return data.keys().hasAll([
+          'eventId', 'title', 'goalSnow', 'totalSnowCleared', 'contributorsCount', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'title', 'goalSnow', 'totalSnowCleared', 'contributorsCount', 'updatedAt'
+        ])
+        && isValidId(data.eventId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.goalSnow is number && data.goalSnow >= 1000 && data.goalSnow <= 1000000000
+        && data.totalSnowCleared is number && data.totalSnowCleared >= 0 && data.totalSnowCleared <= 1000000000
+        && data.contributorsCount is number && data.contributorsCount >= 0 && data.contributorsCount <= 100000000
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid && existing().ownerId == request.auth.uid;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProgress(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid
+        && isValidUserProgress(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'snowflakes', 'totalSnowCleared',
+          'highScore', 'highestCombo', 'levelsCompleted',
+          'bladeLevel', 'speedLevel', 'comboLevel', 'magnetLevel', 'crewLevel',
+          'buddyLevel', 'giftsOpened', 'weatherMode',
+          'truckColor', 'language', 'darkMode', 'lastActiveMs',
+          'streakDays', 'lastStreakDate', 'streakClaimedDate', 'streakMultiplier',
+          'equippedSnowman', 'unlockedSnowmen', 'snowmanScarfColor',
+          'equippedPet', 'unlockedPets', 'petAccessoryColor',
+          'claimedFestivalIds',
+          'ambientEnabled', 'blizzardIntensity', 'lastWheelSpinDate', 'dailyWeatherBonusDate',
+          'activeVariant', 'unlockedVariants', 'unlockedSeeds',
+          'worldTheme', 'heavyBlizzardMode', 'radioStation', 'radioPlaying',
+          'spatial8dEnabled', 'dailyChallengeDoneDate', 'tempCosmeticReward',
+          'tempCosmeticExpiresDate', 'adsWatchedCount',
+          'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isEmailVerified() && isValidId(userId) && userId == request.auth.uid && existing().ownerId == request.auth.uid;
+
+      match /runs/{runId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(runId) && userId == request.auth.uid && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isEmailVerified()
+          && isValidId(userId)
+          && isValidId(runId)
+          && userId == request.auth.uid
+          && isValidRunHistoryEntry(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isSignedIn() && isEmailVerified() && isValidId(userId) && isValidId(runId) && userId == request.auth.uid && existing().ownerId == request.auth.uid;
+      }
+    }
+
+    match /leaderboard/{entryId} {
+      allow get: if isValidId(entryId) && (resource.data.isPublic == true || (isSignedIn() && resource.data.ownerId == request.auth.uid));
+      allow list: if resource.data.isPublic == true;
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(entryId)
+        && entryId == request.auth.uid
+        && isValidLeaderboardEntry(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(entryId)
+        && entryId == request.auth.uid
+        && existing().ownerId == request.auth.uid
+        && isValidLeaderboardEntry(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'highScore', 'totalSnowCleared',
+          'highestCombo', 'levelsCompleted', 'truckColor', 'isPublic', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isEmailVerified() && isValidId(entryId) && entryId == request.auth.uid && existing().ownerId == request.auth.uid;
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(eventId)
+        && eventId == 'winter_harvest_2026'
+        && isValidGlobalEvent(incoming())
+        && incoming().eventId == eventId
+        && incoming().totalSnowCleared >= 0 && incoming().totalSnowCleared <= 5000
+        && incoming().contributorsCount >= 0 && incoming().contributorsCount <= 10
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isEmailVerified()
+        && isValidId(eventId)
+        && eventId == 'winter_harvest_2026'
+        && isValidGlobalEvent(incoming())
+        && incoming().eventId == existing().eventId
+        && incoming().goalSnow == existing().goalSnow
+        && incoming().totalSnowCleared >= existing().totalSnowCleared
+        && incoming().totalSnowCleared <= existing().totalSnowCleared + 25000
+        && incoming().contributorsCount >= existing().contributorsCount
+        && incoming().contributorsCount <= existing().contributorsCount + 1
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalSnowCleared', 'contributorsCount', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

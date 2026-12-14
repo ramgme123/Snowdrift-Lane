@@ -1,0 +1,6 @@
+{
+  "name": "Snowdrift Lane",
+  "description": "A cozy 3D isometric snow-plowing game with procedural winter paths, upgrades, combo multipliers, soft piano melodies, and cloud save.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
