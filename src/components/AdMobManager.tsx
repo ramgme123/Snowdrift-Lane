@@ -2,6 +2,24 @@ import React, { useEffect, useState } from 'react';
 import { Gift, Play, Sparkles, Volume2, X, Zap } from 'lucide-react';
 import { RenMechanicAvatar, SoraCaptainAvatar } from './AnimeMascotSprites';
 
+interface AndroidAdBridge {
+  logAdImpression?: (placement: string) => void;
+  showRewardedAd?: (kind: string) => void;
+  showInterstitialAd?: () => void;
+}
+
+function notifyAndroidAd(action: 'impression' | 'rewarded' | 'interstitial', detail = '') {
+  try {
+    const bridge = (window as unknown as { AndroidBridge?: AndroidAdBridge }).AndroidBridge;
+    if (!bridge) return;
+    if (action === 'impression') bridge.logAdImpression?.(detail);
+    else if (action === 'rewarded') bridge.showRewardedAd?.(detail);
+    else if (action === 'interstitial') bridge.showInterstitialAd?.();
+  } catch {
+    // Web fallback operates cleanly without native WebView bridge
+  }
+}
+
 interface BannerProps {
   darkMode: boolean;
   worldLabel: string;
@@ -75,6 +93,87 @@ export const AdMobBannerBar: React.FC<BannerProps> = ({
   );
 };
 
+export interface NativeAdCardProps {
+  darkMode: boolean;
+  placement: 'garage' | 'victory' | 'pause';
+  worldLabel: string;
+  onAction: () => void;
+}
+
+export const AdMobNativeAdCard: React.FC<NativeAdCardProps> = ({
+  darkMode,
+  placement,
+  worldLabel,
+  onAction,
+}) => {
+  useEffect(() => {
+    notifyAndroidAd('impression', `native_${placement}`);
+  }, [placement]);
+
+  const copy =
+    placement === 'victory'
+      ? {
+          sponsor: 'FrostWorks Partner',
+          title: `Double Shift Rewards for ${worldLabel}`,
+          body: 'Watch a short partner spot to activate 2x Flake Surge on your next run.',
+          cta: 'Activate 2x Surge',
+          gradient: 'from-emerald-500 to-sky-500',
+        }
+      : placement === 'pause'
+      ? {
+          sponsor: 'SnowPup Express',
+          title: 'Mid-Shift Fuel Drop (+150 ❄️)',
+          body: 'Grab extra snowflakes before resuming your route with zero interruptions.',
+          cta: 'Claim +150 ❄️',
+          gradient: 'from-amber-400 to-rose-500',
+        }
+      : {
+          sponsor: 'FrostWorks Garage Partner',
+          title: 'Boost Blade & Engine Upgrades Faster',
+          body: `Sponsor crate ready for ${worldLabel} fleet operators.`,
+          cta: 'Open Bonus Crate',
+          gradient: 'from-sky-500 to-indigo-500',
+        };
+
+  return (
+    <div
+      className={`p-3 rounded-2xl border-2 flex items-center gap-3 text-left ${
+        darkMode
+          ? 'bg-slate-900/90 border-slate-700 text-slate-100'
+          : 'bg-[#fffaf2] border-[#e6d5c0] text-slate-800 shadow-sm'
+      }`}
+      role="region"
+      aria-label="Native sponsor recommendation"
+    >
+      <div
+        className={`w-11 h-11 rounded-xl bg-gradient-to-br ${copy.gradient} flex items-center justify-center shrink-0 shadow`}
+      >
+        <RenMechanicAvatar className="w-9 h-9" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black uppercase tracking-wider shrink-0">
+            Ad
+          </span>
+          <span className="text-[10px] font-bold opacity-70 truncate">{copy.sponsor}</span>
+        </div>
+        <div className="font-display font-bold text-xs leading-tight truncate mt-0.5">
+          {copy.title}
+        </div>
+        <p className="text-[10px] opacity-75 truncate mt-0.5">{copy.body}</p>
+      </div>
+      <button
+        type="button"
+        onClick={onAction}
+        className={`shrink-0 px-3 py-2 rounded-xl bg-gradient-to-r ${copy.gradient} text-white font-bold text-[11px] shadow hover:brightness-105 active:scale-95 cursor-pointer flex items-center gap-1 whitespace-nowrap`}
+      >
+        <Play className="w-3 h-3 fill-current" />
+        <span>{copy.cta}</span>
+      </button>
+    </div>
+  );
+};
+
 interface RewardedModalProps {
   open: boolean;
   darkMode: boolean;
@@ -95,6 +194,7 @@ export const AdMobRewardedModal: React.FC<RewardedModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    notifyAndroidAd('rewarded', rewardType);
     setSelectedReward(rewardType);
     setSecondsLeft(5);
     const id = window.setInterval(() => {
@@ -233,6 +333,7 @@ export const AdMobInterstitialModal: React.FC<InterstitialProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    notifyAndroidAd('interstitial', 'victory');
     setSkipWait(3);
     const id = window.setInterval(() => {
       setSkipWait((s) => (s > 0 ? s - 1 : 0));

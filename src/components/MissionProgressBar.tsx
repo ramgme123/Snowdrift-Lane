@@ -35,6 +35,7 @@ export const MissionProgressBar: React.FC<MissionProgressBarProps> = ({ missions
         const pct = Math.min(100, Math.round((m.progress / Math.max(1, m.target)) * 100));
         const done = m.progress >= m.target;
         const label = (t[m.titleKey as keyof Translations] as string) || m.titleKey;
+        const unit = m.unitLabel === 'm³' ? ' m³' : '';
 
         return (
           <div key={m.id} className="space-y-0.5">
@@ -44,7 +45,7 @@ export const MissionProgressBar: React.FC<MissionProgressBarProps> = ({ missions
                 <span className="truncate">{label}</span>
               </span>
               <span className="font-mono-nums shrink-0 text-[9px] text-slate-200">
-                {Math.min(m.progress, m.target)}/{m.target}
+                {Math.min(m.progress, m.target)}/{m.target}{unit}
               </span>
             </div>
             <div className="h-1 w-full rounded-full bg-slate-950/85 overflow-hidden">

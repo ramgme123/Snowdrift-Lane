@@ -13,7 +13,12 @@ export type HapticEventName =
   | 'missionClaim'
   | 'wheelSpin'
   | 'adReward'
-  | 'heavyToggle';
+  | 'heavyToggle'
+  | 'cratePickup'
+  | 'frozenPickup'
+  | 'gatePass'
+  | 'rampJump'
+  | 'trophyUnlock';
 
 const HAPTIC_PATTERNS: Record<HapticEventName, number | number[]> = {
   snowBankImpact: 14,
@@ -29,6 +34,11 @@ const HAPTIC_PATTERNS: Record<HapticEventName, number | number[]> = {
   wheelSpin: [10, 45, 12, 40, 14, 35, 28],
   adReward: [18, 22, 32, 22, 48],
   heavyToggle: [26, 20, 26],
+  cratePickup: [18, 18, 34],
+  frozenPickup: [14, 16, 22, 16, 38],
+  gatePass: [14, 20, 28],
+  rampJump: [24, 14, 20],
+  trophyUnlock: [20, 28, 24, 28, 46],
 };
 
 const INTENSITY_MULTIPLIERS: Record<HapticIntensity, number> = {

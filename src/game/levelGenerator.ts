@@ -1,5 +1,6 @@
 import {
   BiomeType,
+  getDailyPuzzleForDate,
   LayoutVariant,
   WINTER_FESTIVAL_EVENTS,
   WORLD_THEMES,
@@ -99,6 +100,61 @@ export interface WildlifeSpot {
   hopTimer: number;
 }
 
+export interface HeavyDriftSpot {
+  id: number;
+  x: number;
+  z: number;
+  radius: number;
+  broken: boolean;
+  maxStrength: number;
+  strength: number;
+  breakAnim: number;
+}
+
+export interface PowerCrateSpot {
+  id: number;
+  kind: 'turbo' | 'magnet' | 'wide' | 'frozen';
+  x: number;
+  z: number;
+  collected: boolean;
+  dropY?: number;
+}
+
+export interface SnowRampSpot {
+  id: number;
+  x: number;
+  z: number;
+  yaw: number;
+  cooldownSec: number;
+}
+
+export interface BonusGateSpot {
+  id: number;
+  x: number;
+  z: number;
+  yaw: number;
+  passed: boolean;
+}
+
+export interface BossDriftSpot {
+  id: number;
+  x: number;
+  z: number;
+  radius: number;
+  maxHp: number;
+  hp: number;
+  defeated: boolean;
+  hitCooldown: number;
+}
+
+export interface CoinSpot {
+  id: number;
+  x: number;
+  z: number;
+  collected: boolean;
+  phase: number;
+}
+
 export interface GeneratedNeighborhood {
   seed: string;
   name: string;
@@ -119,6 +175,12 @@ export interface GeneratedNeighborhood {
   icePatches: IcePatchSpot[];
   hearths: HearthSpot[];
   wildlife: WildlifeSpot[];
+  heavyDrifts: HeavyDriftSpot[];
+  powerCrates: PowerCrateSpot[];
+  snowRamps: SnowRampSpot[];
+  bonusGates: BonusGateSpot[];
+  bossDrifts: BossDriftSpot[];
+  coins: CoinSpot[];
 }
 
 const ADJECTIVES = [
@@ -200,6 +262,18 @@ function resolveLayoutVariant(seed: string): { variant: LayoutVariant; festivalN
     if (seed.includes('AURORA') || seed.includes('SOLSTICE')) return { variant: 'starlight' };
     return { variant: 'double_harbor' };
   }
+  if (seed.startsWith('PUZZLE-')) {
+    const rawDate = seed.slice(7);
+    if (/^\d{8}$/.test(rawDate)) {
+      const formatted = `${rawDate.slice(0, 4)}-${rawDate.slice(4, 6)}-${rawDate.slice(6, 8)}`;
+      return { variant: getDailyPuzzleForDate(formatted).layoutVariant };
+    }
+    const h = hashSeed(seed) % 3;
+    return {
+      variant:
+        h === 0 ? 'puzzle_labyrinth' : h === 1 ? 'puzzle_snowflake' : 'puzzle_switchback',
+    };
+  }
   return { variant: 'standard' };
 }
 
@@ -231,6 +305,12 @@ export function generateNeighborhood(
       ? `Starlight ${noun}`
       : layoutVariant === 'double_harbor'
       ? `Frost ${noun}`
+      : layoutVariant === 'puzzle_labyrinth'
+      ? `Frostgate Labyrinth`
+      : layoutVariant === 'puzzle_snowflake'
+      ? `Crystal Six-Spoke`
+      : layoutVariant === 'puzzle_switchback'
+      ? `Alpine Switchbacks`
       : `${themePrefix} ${noun}`;
 
   const biomes: BiomeType[] = preferredDarkMode ? ['twilight', 'frost'] : ['dawn', 'frost'];
@@ -363,6 +443,86 @@ export function generateNeighborhood(
       ],
       1
     );
+  } else if (layoutVariant === 'puzzle_labyrinth') {
+    // Daily Puzzle I: Concentric Frostgate Labyrinth with Alternating Cross-Gates
+    const outerRing: Array<[number, number]> = [
+      [-14, -14],
+      [14, -14],
+      [14, 14],
+      [-14, 14],
+      [-14, -14],
+    ];
+    const midRing: Array<[number, number]> = [
+      [-8, -8],
+      [8, -8],
+      [8, 8],
+      [-8, 8],
+      [-8, -8],
+    ];
+    carvePath(outerRing, 1);
+    carvePath(midRing, 1);
+    carvePath([[-14, 0], [-8, 0]], 1);
+    carvePath([[8, 0], [14, 0]], 1);
+    carvePath([[0, -14], [0, -8]], 1);
+    carvePath([[0, 8], [0, 14]], 1);
+    carvePath([[-8, 0], [8, 0]], 1);
+    carvePath([[0, -8], [0, 8]], 1);
+    // Sculpt geometric drift height tiers (deep ridges on outer gates, light powder inside)
+    for (const c of cells) {
+      const cheb = Math.max(Math.abs(c.x), Math.abs(c.z));
+      if (cheb >= 13) c.depth = 3;
+      else if (cheb >= 7) c.depth = (Math.abs(c.x + c.z) % 2 === 0 ? 2 : 3) as 2 | 3;
+      else c.depth = 1;
+    }
+  } else if (layoutVariant === 'puzzle_snowflake') {
+    // Daily Puzzle II: Symmetric 6-Spoke Snowflake Lattice
+    for (let k = 0; k < 6; k++) {
+      const ang = (k / 6) * Math.PI * 2;
+      carvePath(
+        [
+          [0, 0],
+          [Math.round(Math.cos(ang) * 14), Math.round(Math.sin(ang) * 14)],
+        ],
+        1
+      );
+    }
+    const innerHex: Array<[number, number]> = [];
+    const outerHex: Array<[number, number]> = [];
+    for (let k = 0; k <= 6; k++) {
+      const ang = (k / 6) * Math.PI * 2;
+      innerHex.push([Math.round(Math.cos(ang) * 6.5), Math.round(Math.sin(ang) * 6.5)]);
+      outerHex.push([Math.round(Math.cos(ang) * 13), Math.round(Math.sin(ang) * 13)]);
+    }
+    carvePath(innerHex, 1);
+    carvePath(outerHex, 1);
+    for (const c of cells) {
+      const d = Math.hypot(c.x, c.z);
+      if (d > 11.5) c.depth = 3;
+      else if (d > 5.2) c.depth = 2;
+      else c.depth = 1;
+    }
+  } else if (layoutVariant === 'puzzle_switchback') {
+    // Daily Puzzle III: Precision Serpentine Alpine Switchbacks
+    const slalomPts: Array<[number, number]> = [
+      [-13, -12],
+      [13, -12],
+      [13, -6],
+      [-13, -6],
+      [-13, 0],
+      [13, 0],
+      [13, 6],
+      [-13, 6],
+      [-13, 12],
+      [13, 12],
+    ];
+    carvePath(slalomPts, 1);
+    // Spine connector for smooth routing
+    carvePath([[0, -12], [0, 12]], 1);
+    for (const c of cells) {
+      if (Math.abs(c.x) >= 11) c.depth = 3;
+      else if (Math.abs(c.z) % 6 <= 1) c.depth = 2;
+      else c.depth = 1;
+    }
   } else {
     // Standard procedural loop + winding cross avenues
     const loopWaypoints: Array<[number, number]> = [
@@ -446,7 +606,11 @@ export function generateNeighborhood(
 
   // 3. Place golden starlight snowflakes inside deep snowdrifts
   const deepCells = cells.filter((c) => c.depth >= 2);
-  const targetGolden = layoutVariant === 'standard' ? 5 : 7;
+  const isPuzzleLayout =
+    layoutVariant === 'puzzle_labyrinth' ||
+    layoutVariant === 'puzzle_snowflake' ||
+    layoutVariant === 'puzzle_switchback';
+  const targetGolden = isPuzzleLayout ? 10 : layoutVariant === 'standard' ? 5 : 7;
   let goldenPlaced = 0;
   for (let i = 0; i < deepCells.length * 2 && goldenPlaced < targetGolden; i++) {
     const pick = deepCells[Math.floor(rng() * deepCells.length)];
@@ -638,6 +802,174 @@ export function generateNeighborhood(
     }
   }
 
+  // 12. Place Heavy Snowdrift Obstacle Mounds along roads (require holding Boost or Blade Lv.3+)
+  const heavyDrifts: HeavyDriftSpot[] = [];
+  const targetHeavyDrifts = layoutVariant === 'standard' ? 5 : 6;
+  const deepRoadCells = roadOnlyCells.filter((c) => c.depth >= 2);
+  const driftPool = deepRoadCells.length >= targetHeavyDrifts ? deepRoadCells : roadOnlyCells;
+  for (let i = 0; i < 95 && heavyDrifts.length < targetHeavyDrifts && driftPool.length > 0; i++) {
+    const pick = driftPool[Math.floor(rng() * driftPool.length)];
+    if (
+      Math.hypot(pick.x - offsetA, pick.z - offsetB) > 6.5 &&
+      gifts.every((g) => Math.hypot(g.x - pick.x, g.z - pick.z) > 3.2) &&
+      icePatches.every((ip) => Math.hypot(ip.x - pick.x, ip.z - pick.z) > 3.4) &&
+      heavyDrifts.every((hd) => Math.hypot(hd.x - pick.x, hd.z - pick.z) > 5.6)
+    ) {
+      heavyDrifts.push({
+        id: heavyDrifts.length,
+        x: pick.x,
+        z: pick.z,
+        radius: 1.25,
+        broken: false,
+        maxStrength: 2,
+        strength: 2,
+        breakAnim: 0,
+      });
+    }
+  }
+
+  // 13. Place Power-Up Crates (Turbo, Magnet, Wide Blade, Frozen Speed)
+  const powerCrates: PowerCrateSpot[] = [];
+  const crateKinds: Array<'turbo' | 'magnet' | 'wide' | 'frozen'> = ['turbo', 'magnet', 'wide', 'frozen'];
+  for (let i = 0; i < 95 && powerCrates.length < 4 && roadOnlyCells.length > 0; i++) {
+    const pick = roadOnlyCells[Math.floor(rng() * roadOnlyCells.length)];
+    if (
+      Math.hypot(pick.x - offsetA, pick.z - offsetB) > 4.5 &&
+      gifts.every((g) => Math.hypot(g.x - pick.x, g.z - pick.z) > 2.8) &&
+      heavyDrifts.every((hd) => Math.hypot(hd.x - pick.x, hd.z - pick.z) > 3.0) &&
+      powerCrates.every((pc) => Math.hypot(pc.x - pick.x, pc.z - pick.z) > 6.8)
+    ) {
+      powerCrates.push({
+        id: powerCrates.length,
+        kind: crateKinds[powerCrates.length % crateKinds.length],
+        x: pick.x,
+        z: pick.z,
+        collected: false,
+        dropY: 0,
+      });
+    }
+  }
+
+  // 14. Place Snow Ramps (airtime hop + sparks + bonus flakes)
+  const snowRamps: SnowRampSpot[] = [];
+  for (let i = 0; i < 95 && snowRamps.length < 2 && roadOnlyCells.length > 0; i++) {
+    const pick = roadOnlyCells[Math.floor(rng() * roadOnlyCells.length)];
+    const hasEW =
+      roadSet.has(`${pick.gx + 1},${pick.gz}`) && roadSet.has(`${pick.gx - 1},${pick.gz}`);
+    const hasNS =
+      roadSet.has(`${pick.gx},${pick.gz + 1}`) && roadSet.has(`${pick.gx},${pick.gz - 1}`);
+    if (!hasEW && !hasNS) continue;
+    if (
+      Math.hypot(pick.x - offsetA, pick.z - offsetB) > 5.5 &&
+      gifts.every((g) => Math.hypot(g.x - pick.x, g.z - pick.z) > 2.8) &&
+      heavyDrifts.every((hd) => Math.hypot(hd.x - pick.x, hd.z - pick.z) > 3.2) &&
+      powerCrates.every((pc) => Math.hypot(pc.x - pick.x, pc.z - pick.z) > 3.2) &&
+      snowRamps.every((sr) => Math.hypot(sr.x - pick.x, sr.z - pick.z) > 9.0)
+    ) {
+      snowRamps.push({
+        id: snowRamps.length,
+        x: pick.x,
+        z: pick.z,
+        yaw: hasEW ? Math.PI / 2 : 0,
+        cooldownSec: 0,
+      });
+    }
+  }
+
+  // 15. Place Bonus Archway Gates (golden pillars granting score + combo bump)
+  const bonusGates: BonusGateSpot[] = [];
+  for (let i = 0; i < 95 && bonusGates.length < 2 && roadOnlyCells.length > 0; i++) {
+    const pick = roadOnlyCells[Math.floor(rng() * roadOnlyCells.length)];
+    const hasEW =
+      roadSet.has(`${pick.gx + 1},${pick.gz}`) && roadSet.has(`${pick.gx - 1},${pick.gz}`);
+    const hasNS =
+      roadSet.has(`${pick.gx},${pick.gz + 1}`) && roadSet.has(`${pick.gx},${pick.gz - 1}`);
+    if (!hasEW && !hasNS) continue;
+    if (
+      Math.hypot(pick.x - offsetA, pick.z - offsetB) > 5.5 &&
+      heavyDrifts.every((hd) => Math.hypot(hd.x - pick.x, hd.z - pick.z) > 3.0) &&
+      snowRamps.every((sr) => Math.hypot(sr.x - pick.x, sr.z - pick.z) > 4.5) &&
+      bonusGates.every((bg) => Math.hypot(bg.x - pick.x, bg.z - pick.z) > 10.0)
+    ) {
+      bonusGates.push({
+        id: bonusGates.length,
+        x: pick.x,
+        z: pick.z,
+        yaw: hasEW ? Math.PI / 2 : 0,
+        passed: false,
+      });
+    }
+  }
+
+  // 16. Place Giant Boss Snowdrifts (high-reward multi-hit snow crystal mounds)
+  const bossDrifts: BossDriftSpot[] = [];
+  for (let i = 0; i < 110 && bossDrifts.length < 2 && roadOnlyCells.length > 0; i++) {
+    const pick = roadOnlyCells[Math.floor(rng() * roadOnlyCells.length)];
+    if (
+      Math.hypot(pick.x - offsetA, pick.z - offsetB) > 8.5 &&
+      gifts.every((g) => Math.hypot(g.x - pick.x, g.z - pick.z) > 3.5) &&
+      heavyDrifts.every((hd) => Math.hypot(hd.x - pick.x, hd.z - pick.z) > 4.2) &&
+      powerCrates.every((pc) => Math.hypot(pc.x - pick.x, pc.z - pick.z) > 3.4) &&
+      snowRamps.every((sr) => Math.hypot(sr.x - pick.x, sr.z - pick.z) > 3.8) &&
+      bonusGates.every((bg) => Math.hypot(bg.x - pick.x, bg.z - pick.z) > 3.8) &&
+      bossDrifts.every((bd) => Math.hypot(bd.x - pick.x, bd.z - pick.z) > 10.5)
+    ) {
+      bossDrifts.push({
+        id: bossDrifts.length,
+        x: pick.x,
+        z: pick.z,
+        radius: 1.75,
+        maxHp: 3,
+        hp: 3,
+        defeated: false,
+        hitCooldown: 0,
+      });
+    }
+  }
+
+  // 17. Place Coin Trails along scenic road cells & near objectives
+  const coins: CoinSpot[] = [];
+  const usedCoinKeys = new Set<string>();
+  const addCoin = (x: number, z: number) => {
+    const key = `${Math.round(x * 2)},${Math.round(z * 2)}`;
+    if (usedCoinKeys.has(key)) return;
+    if (Math.hypot(x - offsetA, z - offsetB) < 2.2) return;
+    if (bossDrifts.some((bd) => Math.hypot(bd.x - x, bd.z - z) < 1.9)) return;
+    usedCoinKeys.add(key);
+    coins.push({
+      id: coins.length,
+      x,
+      z,
+      collected: false,
+      phase: coins.length * 0.45,
+    });
+  };
+
+  // Trail lines through bonus gates & snow ramps
+  for (const bg of bonusGates) {
+    const fx = Math.sin(bg.yaw);
+    const fz = Math.cos(bg.yaw);
+    for (let s = -2; s <= 2; s++) {
+      addCoin(bg.x + fx * s * 1.35, bg.z + fz * s * 1.35);
+    }
+  }
+  for (const sr of snowRamps) {
+    const fx = Math.sin(sr.yaw);
+    const fz = Math.cos(sr.yaw);
+    for (let s = -1; s <= 2; s++) {
+      if (s === 0) continue;
+      addCoin(sr.x + fx * s * 1.45, sr.z + fz * s * 1.45);
+    }
+  }
+  // Ring around remaining road spots for juicy combo chains
+  const maxCoins = 26;
+  for (let i = 0; i < roadOnlyCells.length && coins.length < maxCoins; i += Math.max(1, Math.floor(roadOnlyCells.length / 18))) {
+    const cell = roadOnlyCells[i];
+    if (coins.every((c) => Math.hypot(c.x - cell.x, c.z - cell.z) > 2.1)) {
+      addCoin(cell.x, cell.z);
+    }
+  }
+
   return {
     seed,
     name,
@@ -658,5 +990,11 @@ export function generateNeighborhood(
     icePatches,
     hearths,
     wildlife,
+    heavyDrifts,
+    powerCrates,
+    snowRamps,
+    bonusGates,
+    bossDrifts,
+    coins,
   };
 }

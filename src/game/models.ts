@@ -9,6 +9,7 @@ import {
   TEMP_COSMETICS,
   TempCosmeticId,
   TRUCK_PALETTE,
+  TruckChassisId,
   TruckColor,
 } from '../types/game';
 
@@ -28,6 +29,7 @@ export interface TruckRefs {
   haloMesh: THREE.Mesh;
   outlineMeshes: THREE.Mesh[];
   outlineMat: THREE.MeshBasicMaterial;
+  chassisKits: Record<TruckChassisId, THREE.Group>;
 }
 
 export interface CottageRefs {
@@ -35,7 +37,13 @@ export interface CottageRefs {
   roofMat: THREE.MeshStandardMaterial;
   wallMat: THREE.MeshStandardMaterial;
   windowMat: THREE.MeshStandardMaterial;
+  windowFrameMat: THREE.MeshStandardMaterial;
+  windowPaneMats: THREE.MeshStandardMaterial[];
+  windowHaloMats: THREE.MeshBasicMaterial[];
+  windowHalos: THREE.Mesh[];
   lanternMat: THREE.MeshStandardMaterial;
+  porchHaloMat: THREE.MeshBasicMaterial;
+  porchHalo: THREE.Mesh;
   snowCap: THREE.Mesh;
   porchLight: THREE.PointLight | null;
   chimneyPos: THREE.Vector3;
@@ -64,31 +72,207 @@ export function createSoftShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function applyCrystalTextureFiltering<T extends THREE.Texture>(
+  tex: T,
+  maxAniso: number,
+  clampEdge = false
+): T {
+  tex.wrapS = clampEdge ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  tex.wrapT = clampEdge ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = Math.max(1, maxAniso);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createSnowGroundTexture(maxAniso: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = '#fafdff';
   ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 1600; i++) {
+  // Wind-swept snow grain & cool trough shadows for crisp crystal separation
+  for (let i = 0; i < 2400; i++) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
-    const r = 0.6 + Math.random() * 1.8;
+    const r = 0.45 + Math.random() * 1.4;
     ctx.fillStyle =
-      Math.random() > 0.5 ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.04)';
+      Math.random() > 0.36 ? 'rgba(255,255,255,0.92)' : 'rgba(130,172,220,0.18)';
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(18, 18);
-  tex.anisotropy = maxAniso;
-  return tex;
+  return applyCrystalTextureFiltering(tex, maxAniso);
+}
+
+function seamlessHash(ix: number, iy: number, size: number): number {
+  const x = ((ix % size) + size) % size;
+  const y = ((iy % size) + size) % size;
+  let n = (x * 374761393 + y * 668265263) | 0;
+  n = (n ^ (n >> 13)) * 1274126177;
+  return ((n ^ (n >> 16)) >>> 0) / 4294967295;
+}
+
+function buildNormalDataTexture(
+  heights: Float32Array,
+  size: number,
+  strength: number,
+  repeatX: number,
+  repeatY: number,
+  maxAniso: number
+): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  const invEight = 0.25;
+  for (let y = 0; y < size; y++) {
+    const yUp = (y - 1 + size) % size;
+    const yDn = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xLt = (x - 1 + size) % size;
+      const xRt = (x + 1) % size;
+      // 3x3 Sobel convolution for crisp diagonal & isometric normal fidelity
+      const tl = heights[yUp * size + xLt];
+      const t = heights[yUp * size + x];
+      const tr = heights[yUp * size + xRt];
+      const l = heights[y * size + xLt];
+      const r = heights[y * size + xRt];
+      const bl = heights[yDn * size + xLt];
+      const b = heights[yDn * size + x];
+      const br = heights[yDn * size + xRt];
+
+      const dx = (tl + 2 * l + bl - (tr + 2 * r + br)) * invEight * strength;
+      const dy = (tl + 2 * t + tr - (bl + 2 * b + br)) * invEight * strength;
+      const dz = 1.0;
+      const invLen = 1 / Math.hypot(dx, dy, dz);
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round((dx * invLen * 0.5 + 0.5) * 255);
+      data[idx + 1] = Math.round((dy * invLen * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.repeat.set(repeatX, repeatY);
+  return applyCrystalTextureFiltering(tex, maxAniso);
+}
+
+export function createSnowNormalTexture(maxAniso: number): THREE.DataTexture {
+  const size = 256;
+  const heights = new Float32Array(size * size);
+  const twoPi = Math.PI * 2;
+  for (let y = 0; y < size; y++) {
+    const v = (y / size) * twoPi;
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * twoPi;
+      // Multi-octave wind-sculpted dunes + crystalline facet ripples
+      const driftWave =
+        Math.sin(u * 2 + Math.cos(v * 2) * 0.65) * 0.5 +
+        Math.cos(v * 3 - u) * 0.28 +
+        Math.sin((u + v) * 4) * 0.16 +
+        Math.cos(u * 6 - v * 5) * 0.1 +
+        Math.sin(u * 10 + v * 8) * 0.05;
+      const micro =
+        (seamlessHash(Math.floor(x / 2), Math.floor(y / 2), size >> 1) - 0.5) * 0.06;
+      heights[y * size + x] = driftWave + micro;
+    }
+  }
+  return buildNormalDataTexture(heights, size, 0.68, 12, 12, maxAniso);
+}
+
+export function createSnowRoughnessTexture(maxAniso: number): THREE.DataTexture {
+  const size = 256;
+  const data = new Uint8Array(size * size * 4);
+  const twoPi = Math.PI * 2;
+  for (let y = 0; y < size; y++) {
+    const v = (y / size) * twoPi;
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * twoPi;
+      // Smooth continuous satin variation with ice crystal sheen pockets
+      const wave = 0.5 + 0.5 * Math.sin(u * 3 + Math.cos(v * 2) * 0.8);
+      const crystalPocket = 0.5 + 0.5 * Math.cos(u * 7 - v * 6);
+      const grain = seamlessHash(Math.floor(x / 2), Math.floor(y / 2), size >> 1);
+      const roughByte = Math.round(166 + wave * 34 + crystalPocket * 14 + grain * 18);
+      const idx = (y * size + x) * 4;
+      data[idx] = roughByte;
+      data[idx + 1] = roughByte;
+      data[idx + 2] = roughByte;
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.repeat.set(12, 12);
+  return applyCrystalTextureFiltering(tex, maxAniso);
+}
+
+export function createSnowBlockTexture(maxAniso: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 128, 128);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.55, '#f6fbff');
+  grad.addColorStop(1, '#eaf4ff');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  // Soft rounded top highlight border so individual snow cells separate cleanly in HD
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(2.5, 2.5, 123, 123);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.repeat.set(1, 1);
+  return applyCrystalTextureFiltering(tex, maxAniso, true);
+}
+
+export function createSnowBlockNormalTexture(maxAniso: number): THREE.DataTexture {
+  const size = 128;
+  const heights = new Float32Array(size * size);
+  const twoPi = Math.PI * 2;
+  for (let y = 0; y < size; y++) {
+    const v = y / (size - 1);
+    const edgeY = Math.sin(v * Math.PI);
+    for (let x = 0; x < size; x++) {
+      const u = x / (size - 1);
+      const edgeX = Math.sin(u * Math.PI);
+      const pillow = Math.pow(edgeX * edgeY, 0.34) * 0.68;
+      const wind =
+        Math.sin(u * twoPi + Math.cos(v * twoPi) * 0.5) * 0.18 +
+        Math.cos((u - v) * twoPi * 2) * 0.08 +
+        Math.sin((u * 3 + v * 2) * twoPi) * 0.04;
+      heights[y * size + x] = pillow + wind;
+    }
+  }
+  return buildNormalDataTexture(heights, size, 0.72, 1, 1, maxAniso);
+}
+
+export function createRoadNormalTexture(maxAniso: number): THREE.DataTexture {
+  const size = 128;
+  const heights = new Float32Array(size * size);
+  const twoPi = Math.PI * 2;
+  for (let y = 0; y < size; y++) {
+    const v = (y / size) * twoPi;
+    const seamY = Math.abs((y % 64) - 32) < 2 ? -0.22 : 0;
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * twoPi;
+      const seamX = Math.abs((x % 64) - 32) < 2 ? -0.22 : 0;
+      const cobble =
+        Math.sin(u * 2) * Math.sin(v * 2) * 0.24 +
+        Math.cos(u + v) * 0.09 +
+        seamX +
+        seamY +
+        (seamlessHash(x, y, size) - 0.5) * 0.04;
+      heights[y * size + x] = cobble;
+    }
+  }
+  return buildNormalDataTexture(heights, size, 0.46, 1, 1, maxAniso);
 }
 
 export function createSnowflakeSpriteTexture(): THREE.CanvasTexture {
@@ -109,28 +293,33 @@ export function createSnowflakeSpriteTexture(): THREE.CanvasTexture {
 
 export function createRoadTexture(maxAniso: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 128;
+  canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#7F8AA4';
-  ctx.fillRect(0, 0, 256, 256);
+  const grad = ctx.createLinearGradient(0, 0, 128, 128);
+  grad.addColorStop(0, '#7885a1');
+  grad.addColorStop(0.5, '#6e7b97');
+  grad.addColorStop(1, '#66738e');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
 
-  // Subtle pastel cobble/asphalt speckle
-  for (let i = 0; i < 1200; i++) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    const w = 2 + Math.random() * 5;
-    const h = 2 + Math.random() * 4;
-    ctx.fillStyle =
-      Math.random() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(42,50,74,0.12)';
-    ctx.fillRect(x, y, w, h);
-  }
+  // Clean subtle paver seam without noisy pixel static
+  ctx.strokeStyle = 'rgba(22, 30, 48, 0.16)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, 126, 126);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, 64);
+  ctx.lineTo(128, 64);
+  ctx.moveTo(64, 0);
+  ctx.lineTo(64, 128);
+  ctx.stroke();
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = maxAniso;
-  return tex;
+  tex.repeat.set(1, 1);
+  return applyCrystalTextureFiltering(tex, maxAniso, true);
 }
 
 export function createSnowplowTruck(
@@ -198,10 +387,13 @@ export function createSnowplowTruck(
       transparent: true,
       depthWrite: false,
       opacity: 0.42,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   shadowPlane.rotation.x = -Math.PI / 2;
-  shadowPlane.position.y = 0.03;
+  shadowPlane.position.y = 0.008;
   group.add(shadowPlane);
 
   // 1. Primary Chassis (ExtrudeGeometry with bevels)
@@ -447,6 +639,101 @@ export function createSnowplowTruck(
   group.add(outlineChassis, outlineCab, outlineRoof);
   bladeGroup.add(outlineWingL, outlineWingR);
 
+  // 11. Distinct 3D Chassis Body Kits (swap live in Showroom & gameplay)
+  const classicKit = new THREE.Group();
+  const monsterKit = new THREE.Group();
+  const cyberKit = new THREE.Group();
+  const retroKit = new THREE.Group();
+  const turbineKit = new THREE.Group();
+
+  // Monster: Heavy rollbar, twin lifted side bumpers & oversized fender flares
+  const rollBarMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.5 });
+  const mArchL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 2.02), metalMat);
+  mArchL.position.set(-0.78, 0.68, -0.05);
+  const mArchR = mArchL.clone();
+  mArchR.position.x = 0.78;
+  const rollTop = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.1, 0.12), rollBarMat);
+  rollTop.position.set(0, 1.68, -0.35);
+  const rollL = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.78, 8), rollBarMat);
+  rollL.position.set(-0.54, 1.32, -0.45);
+  rollL.rotation.x = 0.32;
+  const rollR = rollL.clone();
+  rollR.position.x = 0.54;
+  const mLightBar = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.11, 0.1), headlightMat);
+  mLightBar.position.set(0, 1.72, -0.28);
+  monsterKit.add(mArchL, mArchR, rollTop, rollL, rollR, mLightBar);
+
+  // Cyber: Angular armored side skirts, glowing cyan visor bar & angled rear wing
+  const cyberGlowMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+  const cyberArmorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.85 });
+  const cSkirtL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.32, 1.92), cyberArmorMat);
+  cSkirtL.position.set(-0.78, 0.66, -0.04);
+  const cSkirtR = cSkirtL.clone();
+  cSkirtR.position.x = 0.78;
+  const cHood = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.16, 0.66), cyberArmorMat);
+  cHood.position.set(0, 0.92, 0.74);
+  cHood.rotation.x = 0.24;
+  const cVisor = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.08, 0.1), cyberGlowMat);
+  cVisor.position.set(0, 1.36, 0.51);
+  const cStripL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 1.85), cyberGlowMat);
+  cStripL.position.set(-0.87, 0.62, -0.04);
+  const cStripR = cStripL.clone();
+  cStripR.position.x = 0.87;
+  const cFin = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.08, 0.32), cyberArmorMat);
+  cFin.position.set(0, 1.48, -1.0);
+  cFin.rotation.x = -0.2;
+  cyberKit.add(cSkirtL, cSkirtR, cHood, cVisor, cStripL, cStripR, cFin);
+
+  // Retro: Cozy wooden roof rack, luggage crate, warm round fog lamps
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 });
+  const rackBase = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.06, 0.86), metalMat);
+  rackBase.position.set(0, 1.56, -0.02);
+  const luggage1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.52), woodMat);
+  luggage1.position.set(-0.24, 1.7, -0.05);
+  const luggage2 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.44), new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.7 }));
+  luggage2.position.set(0.24, 1.67, 0.02);
+  const camperShell = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.56, 0.74), accentMat);
+  camperShell.position.set(0, 1.12, -0.78);
+  const fogGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.08, 10);
+  fogGeo.rotateX(Math.PI / 2);
+  const fogL = new THREE.Mesh(fogGeo, headlightMat);
+  fogL.position.set(-0.26, 0.88, 1.01);
+  const fogR = fogL.clone();
+  fogR.position.x = 0.26;
+  retroKit.add(rackBase, luggage1, luggage2, camperShell, fogL, fogR);
+
+  // Turbine: Twin jet-turbine pods with glowing aurora rings & swept dorsal fin
+  const turbineGlowMat = new THREE.MeshBasicMaterial({ color: 0xa78bfa });
+  const podGeo = new THREE.CylinderGeometry(0.2, 0.24, 1.18, 12);
+  podGeo.rotateX(Math.PI / 2);
+  const podL = new THREE.Mesh(podGeo, metalMat);
+  podL.position.set(-0.62, 1.02, -0.82);
+  const podR = podL.clone();
+  podR.position.x = 0.62;
+  const ringGeo = new THREE.TorusGeometry(0.22, 0.04, 8, 16);
+  const tRingL = new THREE.Mesh(ringGeo, turbineGlowMat);
+  tRingL.position.set(-0.62, 1.02, -1.4);
+  const tRingR = tRingL.clone();
+  tRingR.position.x = 0.62;
+  const tFin = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.58, 0.78), bodyMat);
+  tFin.position.set(0, 1.72, -0.35);
+  tFin.rotation.x = -0.3;
+  const tNose = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.14, 0.36), turbineGlowMat);
+  tNose.position.set(0, 1.54, 0.12);
+  turbineKit.add(podL, podR, tRingL, tRingR, tFin, tNose);
+
+  const chassisKits: Record<TruckChassisId, THREE.Group> = {
+    classic: classicKit,
+    monster: monsterKit,
+    cyber: cyberKit,
+    retro: retroKit,
+    turbine: turbineKit,
+  };
+  Object.entries(chassisKits).forEach(([id, kit]) => {
+    kit.visible = id === 'classic';
+    group.add(kit);
+  });
+
   return {
     group,
     bodyMat,
@@ -463,7 +750,25 @@ export function createSnowplowTruck(
     haloMesh,
     outlineMeshes,
     outlineMat,
+    chassisKits,
   };
+}
+
+export function applyTruckChassis(refs: TruckRefs, chassisId: TruckChassisId) {
+  (Object.keys(refs.chassisKits) as TruckChassisId[]).forEach((id) => {
+    refs.chassisKits[id].visible = id === chassisId;
+  });
+  const wheelScale = chassisId === 'monster' ? 1.38 : chassisId === 'cyber' ? 1.06 : 1.0;
+  refs.frontSteerPivots.forEach((p) => {
+    p.scale.setScalar(wheelScale);
+    p.position.y = 0.32 * wheelScale;
+  });
+  refs.wheelMeshes.forEach((w, idx) => {
+    if (idx >= 2 && w.parent) {
+      w.parent.scale.setScalar(wheelScale);
+      w.parent.position.y = 0.32 * wheelScale;
+    }
+  });
 }
 
 export function applyTruckAppearance(
@@ -512,12 +817,21 @@ export function createCottageModel(
   const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.58 });
   const snowRoofMat = new THREE.MeshStandardMaterial({ color: 0xf6faff, roughness: 0.85 });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x8f6249, roughness: 0.78 });
-  const windowMat = new THREE.MeshStandardMaterial({
-    color: 0xffe4a0,
-    emissive: 0xffb347,
-    emissiveIntensity: 0.35,
-    roughness: 0.2,
+  const windowFrameMat = new THREE.MeshStandardMaterial({
+    color: 0x7c533b,
+    emissive: 0xffa73b,
+    emissiveIntensity: 0.08,
+    roughness: 0.55,
   });
+  const makePaneMat = () =>
+    new THREE.MeshStandardMaterial({
+      color: 0xffe4a0,
+      emissive: 0xffb347,
+      emissiveIntensity: 0.35,
+      roughness: 0.18,
+    });
+  const windowPaneMats = [makePaneMat(), makePaneMat(), makePaneMat()];
+  const windowMat = windowPaneMats[0];
   const lanternMat = new THREE.MeshStandardMaterial({
     color: 0xfff0c2,
     emissive: 0xffbe55,
@@ -533,10 +847,13 @@ export function createCottageModel(
       transparent: true,
       depthWrite: false,
       opacity: 0.38,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
+  shadow.position.y = 0.035;
   group.add(shadow);
 
   // 1. Stone Foundation
@@ -585,18 +902,72 @@ export function createCottageModel(
   chimney.castShadow = true;
   group.add(chimney);
 
-  // 5. Door, Porch & Glowing Windows
+  // 5. Door, Framed Glowing Windows & Animated Halo Puddles
   const door = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.0, 0.12), woodMat);
   door.position.set(0, 0.86, 1.29);
   group.add(door);
 
-  const winL = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.54, 0.1), windowMat);
-  winL.position.set(-0.82, 1.15, 1.29);
-  const winR = winL.clone();
-  winR.position.x = 0.82;
-  const winSide = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.54, 0.65), windowMat);
-  winSide.position.set(-1.49, 1.15, 0);
-  group.add(winL, winR, winSide);
+  const windowHaloMats: THREE.MeshBasicMaterial[] = [];
+  const windowHalos: THREE.Mesh[] = [];
+  const addFramedWindow = (
+    x: number,
+    y: number,
+    z: number,
+    rotY: number,
+    width: number,
+    height: number,
+    paneMat: THREE.MeshStandardMaterial
+  ) => {
+    const winGroup = new THREE.Group();
+    winGroup.position.set(x, y, z);
+    winGroup.rotation.y = rotY;
+
+    const frameOuter = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.14, height + 0.14, 0.08),
+      windowFrameMat
+    );
+    const pane = new THREE.Mesh(
+      new THREE.BoxGeometry(width, height, 0.1),
+      paneMat
+    );
+    pane.position.z = 0.015;
+    const sill = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.2, 0.07, 0.16),
+      woodMat
+    );
+    sill.position.set(0, -height * 0.5 - 0.05, 0.04);
+    const crossH = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.02, 0.04, 0.12),
+      windowFrameMat
+    );
+    crossH.position.z = 0.025;
+    const crossV = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, height + 0.02, 0.12),
+      windowFrameMat
+    );
+    crossV.position.z = 0.025;
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      color: 0xffb84d,
+      transparent: true,
+      opacity: 0.1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(width * 2.4, height * 2.2), haloMat);
+    halo.position.z = 0.09;
+
+    winGroup.add(frameOuter, pane, sill, crossH, crossV, halo);
+    group.add(winGroup);
+    windowHaloMats.push(haloMat);
+    windowHalos.push(halo);
+  };
+
+  addFramedWindow(-0.82, 1.15, 1.29, 0, 0.54, 0.54, windowPaneMats[0]);
+  addFramedWindow(0.82, 1.15, 1.29, 0, 0.54, 0.54, windowPaneMats[1]);
+  addFramedWindow(-1.49, 1.15, 0, -Math.PI / 2, 0.65, 0.54, windowPaneMats[2]);
 
   // Porch Lantern
   const lanternPost = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.4, 0.08), woodMat);
@@ -604,6 +975,20 @@ export function createCottageModel(
   const lanternBulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), lanternMat);
   lanternBulb.position.set(0.45, 1.26, 1.44);
   group.add(lanternPost, lanternBulb);
+
+  // Warm additive porch & window puddle glow (zero point-light perf cost, works across all GPUs)
+  const porchHaloMat = new THREE.MeshBasicMaterial({
+    map: shadowTex,
+    color: 0xffb347,
+    transparent: true,
+    opacity: 0.08,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const porchHalo = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 3.6), porchHaloMat);
+  porchHalo.rotation.x = -Math.PI / 2;
+  porchHalo.position.set(0, 0.055, 1.75);
+  group.add(porchHalo);
 
   const porchLight: THREE.PointLight | null = null;
   void isSoftwareGl;
@@ -613,7 +998,13 @@ export function createCottageModel(
     roofMat,
     wallMat,
     windowMat,
+    windowFrameMat,
+    windowPaneMats,
+    windowHaloMats,
+    windowHalos,
     lanternMat,
+    porchHaloMat,
+    porchHalo,
     snowCap,
     porchLight,
     chimneyPos: new THREE.Vector3(0.85, 3.55, -0.5),
@@ -635,10 +1026,13 @@ export function createSnowmanModel(scarfColor: number, shadowTex: THREE.Texture)
       transparent: true,
       depthWrite: false,
       opacity: 0.36,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
+  shadow.position.y = 0.024;
   group.add(shadow);
 
   const bot = new THREE.Mesh(new THREE.SphereGeometry(0.46, 14, 12), snowMat);
@@ -717,10 +1111,13 @@ export function createCocoaStandModel(shadowTex: THREE.Texture): THREE.Group {
       transparent: true,
       depthWrite: false,
       opacity: 0.38,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
+  shadow.position.y = 0.024;
   group.add(shadow);
 
   const counter = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 1.05), woodMat);
@@ -788,10 +1185,13 @@ export function createStreetLampModel(shadowTex: THREE.Texture): {
       transparent: true,
       depthWrite: false,
       opacity: 0.3,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
+  shadow.position.y = 0.024;
   group.add(shadow);
 
   const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.3, 8), ironMat);
@@ -849,10 +1249,13 @@ export function createMiniBuddyModel(shadowTex: THREE.Texture): BuddyRefs {
       transparent: true,
       depthWrite: false,
       opacity: 0.38,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
+  shadow.position.y = 0.008;
   group.add(shadow);
 
   const hull = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.42, 0.88), bodyMat);
@@ -931,10 +1334,13 @@ export function createGiftCrateModel(
       transparent: true,
       depthWrite: false,
       opacity: 0.34,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
+  shadow.position.y = 0.01;
   group.add(shadow);
 
   const box = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.68, 0.76), boxMat);
@@ -965,7 +1371,7 @@ export function createGiftCrateModel(
 }
 
 export function createIcePatchModel(radius: number): THREE.Mesh {
-  const geo = new THREE.CylinderGeometry(radius, radius * 1.04, 0.045, 18);
+  const geo = new THREE.CylinderGeometry(radius, radius * 1.04, 0.036, 18);
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xa5e6ff,
     emissive: 0x38bdf8,
@@ -975,9 +1381,12 @@ export function createIcePatchModel(radius: number): THREE.Mesh {
     clearcoat: 1.0,
     transparent: true,
     opacity: 0.78,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.y = 0.05;
+  mesh.position.y = 0.068;
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -1003,10 +1412,13 @@ export function createHearthModel(
       transparent: true,
       depthWrite: false,
       opacity: 0.36,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
+  shadow.position.y = 0.024;
   group.add(shadow);
 
   for (let i = 0; i < 8; i++) {
@@ -1066,10 +1478,13 @@ export function createSnowmanCompanionModel(
       transparent: true,
       depthWrite: false,
       opacity: 0.34,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
+  shadow.position.y = 0.008;
   group.add(shadow);
 
   const bodyGroup = new THREE.Group();
@@ -1200,10 +1615,13 @@ export function createCozyPetModel(
       transparent: true,
       depthWrite: false,
       opacity: 0.34,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
+  shadow.position.y = 0.008;
   group.add(shadow);
 
   const bodyGroup = new THREE.Group();
@@ -1365,10 +1783,13 @@ export function createGhostTruckModel(shadowTex: THREE.Texture): THREE.Group {
       transparent: true,
       depthWrite: false,
       opacity: 0.16,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
+  shadow.position.y = 0.008;
   group.add(shadow);
 
   const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.42, 2.05), ghostMat);
@@ -1404,10 +1825,13 @@ export function createWinterWildlifeModel(
       transparent: true,
       depthWrite: false,
       opacity: 0.3,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
+  shadow.position.y = 0.024;
   group.add(shadow);
 
   const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35 });
@@ -1498,5 +1922,431 @@ export function createWinterWildlifeModel(
   return { group, bodyGroup, headGroup };
 }
 
+export function createHeavyDriftModel(
+  driftColors: [number, number, number],
+  shadowTex: THREE.Texture
+): { group: THREE.Group; ringMat: THREE.MeshBasicMaterial } {
+  const group = new THREE.Group();
 
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, 2.6),
+    new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.34,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.028;
+  group.add(shadow);
 
+  const baseMat = new THREE.MeshStandardMaterial({
+    color: driftColors[2] ?? 0x93c5fd,
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+  const crestMat = new THREE.MeshStandardMaterial({
+    color: driftColors[0] ?? 0xffffff,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.16,
+    roughness: 0.45,
+  });
+
+  // Sculpted three-lobed heavy drift mound
+  const mainLobe = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 9), baseMat);
+  mainLobe.scale.set(1.22, 0.66, 1.15);
+  mainLobe.position.set(0, 0.32, 0);
+  mainLobe.castShadow = true;
+  mainLobe.receiveShadow = true;
+
+  const sideLobeA = new THREE.Mesh(new THREE.SphereGeometry(0.66, 10, 8), baseMat);
+  sideLobeA.scale.set(1.15, 0.62, 1.05);
+  sideLobeA.position.set(-0.56, 0.24, 0.36);
+  sideLobeA.castShadow = true;
+
+  const sideLobeB = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), crestMat);
+  sideLobeB.scale.set(1.05, 0.78, 1.05);
+  sideLobeB.position.set(0.45, 0.36, -0.25);
+  sideLobeB.castShadow = true;
+
+  const iceCrest = new THREE.Mesh(new THREE.DodecahedronGeometry(0.44, 0), crestMat);
+  iceCrest.scale.set(1.3, 0.7, 1.1);
+  iceCrest.position.set(-0.08, 0.62, 0.04);
+  iceCrest.rotation.set(0.2, 0.6, 0.15);
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.52,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.06, 1.24, 24), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.056;
+
+  group.add(mainLobe, sideLobeA, sideLobeB, iceCrest, ring);
+  return { group, ringMat };
+}
+
+export function createPowerCrateModel(
+  kind: 'turbo' | 'magnet' | 'wide' | 'frozen',
+  shadowTex: THREE.Texture
+): { group: THREE.Group; core: THREE.Group; ringMat: THREE.MeshBasicMaterial } {
+  const group = new THREE.Group();
+  const accentHex =
+    kind === 'turbo'
+      ? 0xf59e0b
+      : kind === 'magnet'
+      ? 0x38bdf8
+      : kind === 'frozen'
+      ? 0x67e8f9
+      : 0x10b981;
+  const trimHex =
+    kind === 'turbo'
+      ? 0xfef08a
+      : kind === 'magnet'
+      ? 0xe0f2fe
+      : kind === 'frozen'
+      ? 0xffffff
+      : 0xa7f3d0;
+
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.55, 1.55),
+    new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.34,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.01;
+  group.add(shadow);
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: accentHex,
+    transparent: true,
+    opacity: kind === 'frozen' ? 0.85 : 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.56, 0.76, 20), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.022;
+  group.add(ring);
+
+  const core = new THREE.Group();
+  core.position.y = 0.68;
+
+  const boxMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: kind === 'frozen' ? 0.75 : 0.42,
+    roughness: kind === 'frozen' ? 0.14 : 0.24,
+    metalness: kind === 'frozen' ? 0.48 : 0.28,
+    transparent: kind === 'frozen',
+    opacity: kind === 'frozen' ? 0.92 : 1.0,
+  });
+  const bandMat = new THREE.MeshStandardMaterial({
+    color: trimHex,
+    emissive: trimHex,
+    emissiveIntensity: kind === 'frozen' ? 0.85 : 0.55,
+    roughness: 0.18,
+    metalness: 0.38,
+  });
+
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.68), boxMat);
+  cube.castShadow = false;
+  core.add(cube);
+
+  const bandA = new THREE.Mesh(new THREE.BoxGeometry(0.73, 0.14, 0.73), bandMat);
+  const bandB = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.73, 0.73), bandMat);
+  core.add(bandA, bandB);
+
+  const emblemGeo =
+    kind === 'turbo'
+      ? new THREE.OctahedronGeometry(0.22, 0)
+      : kind === 'frozen'
+      ? new THREE.IcosahedronGeometry(0.24, 0)
+      : kind === 'magnet'
+      ? new THREE.TorusGeometry(0.17, 0.055, 8, 16)
+      : new THREE.BoxGeometry(0.46, 0.16, 0.14);
+  const emblem = new THREE.Mesh(emblemGeo, bandMat);
+  emblem.position.y = 0.54;
+  core.add(emblem);
+
+  group.add(core);
+  return { group, core, ringMat };
+}
+
+export function createSnowRampModel(shadowTex: THREE.Texture): {
+  group: THREE.Group;
+  chevronMat: THREE.MeshBasicMaterial;
+} {
+  const group = new THREE.Group();
+
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.1, 2.3),
+    new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.28,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.008;
+  group.add(shadow);
+
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.95, 0);
+  shape.lineTo(0.95, 0);
+  shape.lineTo(0.95, 0.56);
+  shape.closePath();
+
+  const wedgeGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: 1.56,
+    bevelEnabled: true,
+    bevelSize: 0.04,
+    bevelThickness: 0.04,
+    bevelSegments: 2,
+  });
+  wedgeGeo.center();
+  wedgeGeo.rotateY(Math.PI / 2);
+
+  const rampMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    roughness: 0.42,
+    metalness: 0.08,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.14,
+  });
+  const wedge = new THREE.Mesh(wedgeGeo, rampMat);
+  wedge.position.y = 0.28;
+  wedge.castShadow = false;
+  wedge.receiveShadow = true;
+  group.add(wedge);
+
+  const chevronMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const slopeAngle = Math.atan2(0.56, 1.9);
+  for (let i = 0; i < 2; i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.045, 0.2), chevronMat);
+    stripe.position.set(0, 0.22 + i * 0.14, -0.3 + i * 0.48);
+    stripe.rotation.x = -slopeAngle;
+    group.add(stripe);
+  }
+
+  return { group, chevronMat };
+}
+
+export function createBonusGateModel(shadowTex: THREE.Texture): {
+  group: THREE.Group;
+  barMat: THREE.MeshStandardMaterial;
+  stripMat: THREE.MeshBasicMaterial;
+} {
+  const group = new THREE.Group();
+
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 1.2),
+    new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.26,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.008;
+  group.add(shadow);
+
+  const pillarMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.32,
+    metalness: 0.62,
+  });
+  const barMat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.4,
+    roughness: 0.2,
+    metalness: 0.45,
+  });
+  const stripMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.62,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+
+  const postGeo = new THREE.CylinderGeometry(0.14, 0.19, 2.35, 8);
+  const leftPost = new THREE.Mesh(postGeo, pillarMat);
+  leftPost.position.set(-1.35, 1.18, 0);
+  const rightPost = leftPost.clone();
+  rightPost.position.x = 1.35;
+
+  const capGeo = new THREE.SphereGeometry(0.2, 8, 8);
+  const leftCap = new THREE.Mesh(capGeo, barMat);
+  leftCap.position.set(-1.35, 2.42, 0);
+  const rightCap = leftCap.clone();
+  rightCap.position.x = 1.35;
+
+  const crossbar = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.26, 0.26), barMat);
+  crossbar.position.set(0, 2.35, 0);
+
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), barMat);
+  star.position.set(0, 2.74, 0);
+
+  const groundStrip = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.46), stripMat);
+  groundStrip.rotation.x = -Math.PI / 2;
+  groundStrip.position.y = 0.02;
+
+  group.add(leftPost, rightPost, leftCap, rightCap, crossbar, star, groundStrip);
+  return { group, barMat, stripMat };
+}
+
+export function createBossSnowdriftModel(shadowTex: THREE.Texture): {
+  group: THREE.Group;
+  mound: THREE.Group;
+  ringMat: THREE.MeshBasicMaterial;
+  crystalMat: THREE.MeshStandardMaterial;
+} {
+  const group = new THREE.Group();
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.4, 4.4),
+    new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.36,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.01;
+  group.add(shadow);
+
+  const mound = new THREE.Group();
+  const snowMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    roughness: 0.55,
+    metalness: 0.08,
+  });
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.85,
+    roughness: 0.16,
+    metalness: 0.25,
+  });
+  const core = new THREE.Mesh(new THREE.DodecahedronGeometry(1.38, 1), snowMat);
+  core.scale.set(1.22, 0.88, 1.22);
+  core.position.y = 0.62;
+  core.castShadow = true;
+  core.receiveShadow = true;
+  mound.add(core);
+
+  for (let i = 0; i < 4; i++) {
+    const angle = (i * Math.PI) / 2 + 0.35;
+    const spike = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), crystalMat);
+    spike.position.set(Math.cos(angle) * 0.92, 0.95, Math.sin(angle) * 0.92);
+    spike.scale.set(0.75, 1.65, 0.75);
+    spike.rotation.z = Math.cos(angle) * 0.25;
+    spike.rotation.x = Math.sin(angle) * 0.25;
+    mound.add(spike);
+  }
+  const crown = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.45, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.35,
+      roughness: 0.15,
+      metalness: 0.5,
+    })
+  );
+  crown.position.set(0, 1.92, 0);
+  mound.add(crown);
+  group.add(mound);
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xf59e0b,
+    transparent: true,
+    opacity: 0.8,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.65, 1.98, 28), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.022;
+  group.add(ring);
+
+  return { group, mound, ringMat, crystalMat };
+}
+
+export function createCoinTokenModel(): THREE.Mesh {
+  const geo = new THREE.CylinderGeometry(0.34, 0.34, 0.09, 12);
+  geo.rotateX(Math.PI / 2);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xfde047,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.7,
+    roughness: 0.18,
+    metalness: 0.78,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = 0.65;
+  return mesh;
+}
+
+export function createObjectiveArrowModel(): {
+  group: THREE.Group;
+  mat: THREE.MeshBasicMaterial;
+} {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+  });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.62, 6), mat);
+  cone.rotation.x = Math.PI / 2;
+  cone.position.z = 2.45;
+  group.add(cone);
+  group.position.y = 1.65;
+  group.visible = false;
+  return { group, mat };
+}

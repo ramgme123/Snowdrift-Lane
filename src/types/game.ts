@@ -8,11 +8,108 @@ export type TruckColor =
   | 'holly'
   | 'starlight';
 
+export type TruckChassisId = 'classic' | 'monster' | 'cyber' | 'retro' | 'turbine';
+
+export interface TruckChassisDef {
+  id: TruckChassisId;
+  name: string;
+  badge: string;
+  perkShort: string;
+  cost: number;
+  bladeMult: number;
+  speedMult: number;
+  magnetAdd: number;
+  boostChargeMult: number;
+  bossSmashMult: number;
+  accentCss: string;
+}
+
+export const TRUCK_CHASSIS_CATALOG: TruckChassisDef[] = [
+  {
+    id: 'classic',
+    name: 'Alpine Classic',
+    badge: '🚜',
+    perkShort: 'Balanced V-Blade',
+    cost: 0,
+    bladeMult: 1.0,
+    speedMult: 1.0,
+    magnetAdd: 0,
+    boostChargeMult: 1.0,
+    bossSmashMult: 1.0,
+    accentCss: '#38BDF8',
+  },
+  {
+    id: 'monster',
+    name: 'Yeti Monster',
+    badge: '🦍',
+    perkShort: '+18% Blade · Boss Smash',
+    cost: 420,
+    bladeMult: 1.18,
+    speedMult: 0.98,
+    magnetAdd: 0.15,
+    boostChargeMult: 1.0,
+    bossSmashMult: 2.0,
+    accentCss: '#F59E0B',
+  },
+  {
+    id: 'cyber',
+    name: 'Glacier Cyber',
+    badge: '⚡',
+    perkShort: '+15% Speed · Sharp Drift',
+    cost: 680,
+    bladeMult: 1.06,
+    speedMult: 1.15,
+    magnetAdd: 0.2,
+    boostChargeMult: 1.1,
+    bossSmashMult: 1.25,
+    accentCss: '#22D3EE',
+  },
+  {
+    id: 'retro',
+    name: 'Fireside Camper',
+    badge: '🏕️',
+    perkShort: '+Magnet · Bonus Flakes',
+    cost: 920,
+    bladeMult: 1.08,
+    speedMult: 1.05,
+    magnetAdd: 1.1,
+    boostChargeMult: 1.05,
+    bossSmashMult: 1.15,
+    accentCss: '#FB7185',
+  },
+  {
+    id: 'turbine',
+    name: 'Aurora Jet-Plow',
+    badge: '🚀',
+    perkShort: '+25% Boost · All-Rounder',
+    cost: 1350,
+    bladeMult: 1.14,
+    speedMult: 1.12,
+    magnetAdd: 0.5,
+    boostChargeMult: 1.25,
+    bossSmashMult: 1.5,
+    accentCss: '#A78BFA',
+  },
+];
+
+export interface RadarData {
+  truckX: number;
+  truckZ: number;
+  truckYaw: number;
+  halfExtent: number;
+  cabins: Array<{ x: number; z: number; lit: boolean }>;
+  crates: Array<{ x: number; z: number; kind: 'turbo' | 'magnet' | 'wide' | 'frozen' }>;
+  bosses: Array<{ x: number; z: number; hpPct: number }>;
+  coins: Array<{ x: number; z: number }>;
+  nearestArrowAngleDeg: number | null;
+  nearestArrowKind: 'boss' | 'cabin' | 'crate' | 'snow' | null;
+}
+
 export type LanguageCode = 'en' | 'es' | 'fr' | 'ja' | 'hi';
 export type BiomeType = 'dawn' | 'twilight' | 'frost';
-export type WeatherMode = 'auto' | 'morning' | 'flurry' | 'sunset' | 'aurora';
-export type WeatherPhase = 'morning' | 'flurry' | 'sunset' | 'aurora';
-export type GameScreen = 'title' | 'playing' | 'paused' | 'victory' | 'photo' | 'replay';
+export type WeatherMode = 'auto' | 'morning' | 'flurry' | 'sunset' | 'aurora' | 'morning_fog';
+export type WeatherPhase = 'morning' | 'flurry' | 'sunset' | 'aurora' | 'morning_fog';
+export type GameScreen = 'title' | 'playing' | 'paused' | 'victory';
 export type DockTab =
   | 'none'
   | 'garage'
@@ -27,13 +124,14 @@ export type DockTab =
   | 'weather_history'
   | 'minimap'
   | 'missions'
+  | 'academy'
+  | 'daily_leaderboard'
   | 'leaderboard'
   | 'cloud'
   | 'history'
   | 'settings';
 export type CosmeticVariant = 'none' | 'frost_chrome' | 'rose_quartz' | 'aurora_gold';
-export type DynamicClimateEvent = 'none' | 'blizzard' | 'sunshine';
-export type PhotoFilterId = 'none' | 'warm_sepia' | 'cold_arctic' | 'vintage_polaroid';
+export type DynamicClimateEvent = 'none' | 'blizzard' | 'sunshine' | 'ice_storm';
 
 export interface RunProgressSample {
   t: number;
@@ -41,7 +139,7 @@ export interface RunProgressSample {
   flakes: number;
 }
 
-export type WorldTheme = 'winter' | 'jungle' | 'desert' | 'ocean' | 'sakura';
+export type WorldTheme = 'winter' | 'jungle' | 'desert' | 'ocean' | 'sakura' | 'morning_fog';
 export type RadioStationId =
   | 'winter_chill'
   | 'hearth_lofi'
@@ -54,7 +152,14 @@ export type TempCosmeticId = 'halo_aura' | 'sakura_crown' | 'neon_underglow' | '
 export type SnowmanStyle = 'classic' | 'cocoa_chef' | 'aurora_wizard' | 'royal_frost';
 export type PetKind = 'none' | 'penguin' | 'husky' | 'fox' | 'polar_cub';
 export type AccessoryColor = 'coral' | 'mint' | 'lavender' | 'butter' | 'gold';
-export type LayoutVariant = 'standard' | 'spiral' | 'starlight' | 'double_harbor';
+export type LayoutVariant =
+  | 'standard'
+  | 'spiral'
+  | 'starlight'
+  | 'double_harbor'
+  | 'puzzle_labyrinth'
+  | 'puzzle_snowflake'
+  | 'puzzle_switchback';
 export type AmbientProfile = 'balanced' | 'wind_chimes' | 'distant_village' | 'train_whistle';
 export type HapticIntensity = 'light' | 'medium' | 'heavy';
 export type SnowTrailId =
@@ -151,6 +256,94 @@ export interface LiveWeatherForecast {
   weatherWarning?: string | null;
 }
 
+export interface MountainResortDef {
+  id: string;
+  name: string;
+  country: string;
+  elevationM: number;
+  lat: number;
+  lon: number;
+  badge: string;
+}
+
+export interface ResortForecastDay {
+  date: string;
+  dayLabel: string;
+  tempMaxC: number;
+  tempMinC: number;
+  snowfallCm: number;
+  windMaxKmh: number;
+  weatherCode: number;
+  conditionLabel: string;
+}
+
+export interface Resort7DayForecast {
+  resortId: string;
+  resortName: string;
+  country: string;
+  elevationM: number;
+  isLive: boolean;
+  fetchedAtMs: number;
+  days: ResortForecastDay[];
+}
+
+export const MOUNTAIN_RESORTS: MountainResortDef[] = [
+  {
+    id: 'zermatt',
+    name: 'Zermatt',
+    country: 'Switzerland',
+    elevationM: 1620,
+    lat: 46.0207,
+    lon: 7.7491,
+    badge: '🏔️',
+  },
+  {
+    id: 'niseko',
+    name: 'Niseko United',
+    country: 'Japan',
+    elevationM: 1308,
+    lat: 42.8634,
+    lon: 140.6991,
+    badge: '🗻',
+  },
+  {
+    id: 'aspen',
+    name: 'Aspen Snowmass',
+    country: 'USA',
+    elevationM: 2438,
+    lat: 39.1911,
+    lon: -106.8175,
+    badge: '⛷️',
+  },
+  {
+    id: 'chamonix',
+    name: 'Chamonix-Mont-Blanc',
+    country: 'France',
+    elevationM: 1035,
+    lat: 45.9237,
+    lon: 6.8694,
+    badge: '❄️',
+  },
+  {
+    id: 'banff',
+    name: 'Banff Sunshine',
+    country: 'Canada',
+    elevationM: 1660,
+    lat: 51.1784,
+    lon: -115.5708,
+    badge: '🌲',
+  },
+  {
+    id: 'gulmarg',
+    name: 'Gulmarg Gondola',
+    country: 'India',
+    elevationM: 2650,
+    lat: 34.0484,
+    lon: 74.3805,
+    badge: '🏔️',
+  },
+];
+
 export interface DailyWeatherForecast {
   seed: string;
   dateKey: string;
@@ -173,6 +366,8 @@ export interface WheelPrize {
   badge: string;
 }
 
+export type QuestCategory = 'snow' | 'cottage' | 'combo' | 'gift';
+
 export interface DailyMission {
   id: string;
   titleKey: string;
@@ -180,6 +375,85 @@ export interface DailyMission {
   progress: number;
   reward: number;
   claimed: boolean;
+  category?: QuestCategory;
+  unitLabel?: string;
+}
+
+export const DAILY_QUEST_MASTER_REWARD = 250;
+
+export function getDailyQuestBoard(dateKey = getLocalDateKey()): DailyMission[] {
+  let h = 2166136261 >>> 0;
+  const tag = `QUEST_${dateKey}`;
+  for (let i = 0; i < tag.length; i++) {
+    h ^= tag.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const tier1Snow = 140 + ((h % 3) * 20); // 140..180 m³
+  const tier2Snow = 380 + (((h >> 2) % 3) * 40); // 380..460 m³
+  const cottageRunTarget = 4;
+  const cottageWarmTarget = 7 + ((h >> 4) % 3); // 7..9 cottages
+  return [
+    {
+      id: 'm_snow',
+      titleKey: 'missionSnowTitle',
+      target: tier1Snow,
+      progress: 0,
+      reward: 100,
+      claimed: false,
+      category: 'snow',
+      unitLabel: 'm³',
+    },
+    {
+      id: 'm_snow_deep',
+      titleKey: 'questSnowVolumeDeepTitle',
+      target: tier2Snow,
+      progress: 0,
+      reward: 185,
+      claimed: false,
+      category: 'snow',
+      unitLabel: 'm³',
+    },
+    {
+      id: 'm_cottage',
+      titleKey: 'missionCottageTitle',
+      target: cottageRunTarget,
+      progress: 0,
+      reward: 145,
+      claimed: false,
+      category: 'cottage',
+      unitLabel: '🏠',
+    },
+    {
+      id: 'm_cottage_warm',
+      titleKey: 'questCottageWarmTitle',
+      target: cottageWarmTarget,
+      progress: 0,
+      reward: 210,
+      claimed: false,
+      category: 'cottage',
+      unitLabel: '🏠',
+    },
+    {
+      id: 'm_combo',
+      titleKey: 'missionComboTitle',
+      target: 6,
+      progress: 1,
+      reward: 115,
+      claimed: false,
+      category: 'combo',
+      unitLabel: 'x',
+    },
+    {
+      id: 'm_gift',
+      titleKey: 'missionGiftTitle',
+      target: 2,
+      progress: 0,
+      reward: 130,
+      claimed: false,
+      category: 'gift',
+      unitLabel: '🎁',
+    },
+  ];
 }
 
 export interface GhostFrame {
@@ -268,6 +542,7 @@ export interface PlayerProgress {
   radioPlaying: boolean;
   spatial8dEnabled: boolean;
   dailyChallengeDoneDate: string;
+  dailyPuzzleDoneDate: string;
   tempCosmeticReward: TempCosmeticId | '';
   tempCosmeticExpiresDate: string;
   adsWatchedCount: number;
@@ -282,6 +557,32 @@ export interface PlayerProgress {
   hudOpacity: number;
   weatherAudioEnabled: boolean;
   soundVolumes: { wind: number; piano: number; chatter: number };
+  favoriteResortId: string;
+  hdSharpness: number;
+  dailyQuestBonusDate: string;
+  academyQuizDone: boolean;
+  academyMathSolvedDate: string;
+  dailyScoreDate: string;
+  dailyScoreTotal: number;
+  dailyBestRunScore: number;
+  dailyRunsToday: number;
+  dailyBestCombo: number;
+  kidMode: boolean;
+  ghostEnabled: boolean;
+  miniGuideDone: boolean;
+  touchControlSize: 'sm' | 'md' | 'lg';
+  leftHandedControls: boolean;
+  levelStars: Record<string, number>;
+  cratesCollected: number;
+  gatesPassed: number;
+  rampsJumped: number;
+  spinStreakDays: number;
+  lastSpinDate: string;
+  unlockedChassis: TruckChassisId[];
+  equippedChassis: TruckChassisId;
+  bossesCleared: number;
+  coinsCollected: number;
+  autoSteerAssist: boolean;
 }
 
 export interface RunHistoryEntry {
@@ -305,6 +606,19 @@ export interface LeaderboardEntry {
   totalSnowCleared: number;
   highestCombo: number;
   levelsCompleted: number;
+  truckColor: TruckColor;
+  isPublic: boolean;
+  updatedAtMs: number;
+}
+
+export interface DailyLeaderboardEntry {
+  ownerId: string;
+  dateKey: string;
+  displayName: string;
+  dailyScore: number;
+  bestRunScore: number;
+  runsToday: number;
+  bestCombo: number;
   truckColor: TruckColor;
   isPublic: boolean;
   updatedAtMs: number;
@@ -365,6 +679,14 @@ export interface LiveHudState {
   spatial8dEnabled: boolean;
   localSnowDepthCm: number;
   localSnowCellsNearby: number;
+  rescuedCabins?: number;
+  sledRunActive?: boolean;
+  sledRunTimeLeft?: number;
+  ghostAheadSec?: number | null;
+  activeCrateBuff?: { kind: 'turbo' | 'magnet' | 'wide' | 'frozen'; timeLeft: number } | null;
+  airborne?: boolean;
+  radarData?: RadarData | null;
+  coinChain?: number;
 }
 
 export interface TutorialProgress {
@@ -519,6 +841,23 @@ export const WORLD_THEMES: Record<WorldTheme, WorldThemeDef> = {
     particleHex: 0xffcce2,
     skyBgOverride: 0xfac7e2,
     fogScale: 0.58,
+  },
+  morning_fog: {
+    id: 'morning_fog',
+    label: 'Tranquil Fog',
+    badge: '🌫️',
+    driftNoun: 'Mist Drifts',
+    accentCss: '#64748B',
+    terrainHex: 0x8ea3b0,
+    roadHex: 0x475569,
+    driftColors: [0xf8fafc, 0xdbe6ef, 0xb0c4d4],
+    foliageTints: [0x476b5e, 0x5d8275, 0x6f9486, 0x3b594e, 0x84a599],
+    trunkHex: 0x5c4b3f,
+    roofPalette: [0x6b8cae, 0xc47d6b, 0x6f9486, 0x8b7ea8, 0xc49a6c],
+    wallPalette: [0xf4f7f9, 0xeef2f5, 0xfaf6f0, 0xe8eff2, 0xf2f0f5],
+    particleHex: 0xf1f5f9,
+    skyBgOverride: 0xdbe6ef,
+    fogScale: 1.42,
   },
 };
 
@@ -684,6 +1023,62 @@ export function getDailyChallengeForDate(dateKey = getLocalDateKey()): DailyChal
   };
 }
 
+export interface DailyPuzzleDef {
+  dateKey: string;
+  seed: string;
+  title: string;
+  patternLabel: string;
+  layoutVariant: 'puzzle_labyrinth' | 'puzzle_snowflake' | 'puzzle_switchback';
+  badge: string;
+  bonusFlakes: number;
+  goldenFlakeCount: number;
+  recommendedTheme: WorldTheme;
+}
+
+export function getDailyPuzzleForDate(dateKey = getLocalDateKey()): DailyPuzzleDef {
+  let h = 2166136261 >>> 0;
+  const tag = `PUZZLE_${dateKey}`;
+  for (let i = 0; i < tag.length; i++) {
+    h ^= tag.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const presets: Array<Omit<DailyPuzzleDef, 'dateKey' | 'seed'>> = [
+    {
+      title: 'Frostgate Labyrinth',
+      patternLabel: 'Concentric Ring Maze & Golden Corners',
+      layoutVariant: 'puzzle_labyrinth',
+      badge: '🧩',
+      bonusFlakes: 240,
+      goldenFlakeCount: 10,
+      recommendedTheme: 'winter',
+    },
+    {
+      title: 'Crystal Six-Spoke',
+      patternLabel: 'Symmetric Snowflake Plaza & Ribbons',
+      layoutVariant: 'puzzle_snowflake',
+      badge: '❄️',
+      bonusFlakes: 260,
+      goldenFlakeCount: 12,
+      recommendedTheme: 'sakura',
+    },
+    {
+      title: 'Alpine Switchbacks',
+      patternLabel: 'Precision S-Curve Berms & Drift Gates',
+      layoutVariant: 'puzzle_switchback',
+      badge: '🏔️',
+      bonusFlakes: 250,
+      goldenFlakeCount: 10,
+      recommendedTheme: 'ocean',
+    },
+  ];
+  const chosen = presets[h % presets.length];
+  return {
+    ...chosen,
+    dateKey,
+    seed: `PUZZLE-${dateKey.replace(/-/g, '')}`,
+  };
+}
+
 export const DEFAULT_PROGRESS: PlayerProgress = {
   displayName: 'CozyPlower',
   snowflakes: 65,
@@ -734,6 +1129,7 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   radioPlaying: true,
   spatial8dEnabled: true,
   dailyChallengeDoneDate: '',
+  dailyPuzzleDoneDate: '',
   tempCosmeticReward: '',
   tempCosmeticExpiresDate: '',
   adsWatchedCount: 0,
@@ -745,9 +1141,35 @@ export const DEFAULT_PROGRESS: PlayerProgress = {
   ambientProfile: 'balanced',
   dailyLoginClaimedDays: 0,
   avatarDataUrl: '',
-  hudOpacity: 0.92,
+  hudOpacity: 1.0,
   weatherAudioEnabled: true,
   soundVolumes: { wind: 0.85, piano: 0.85, chatter: 0.75 },
+  favoriteResortId: 'zermatt',
+  hdSharpness: 0.8,
+  dailyQuestBonusDate: '',
+  academyQuizDone: false,
+  academyMathSolvedDate: '',
+  dailyScoreDate: '',
+  dailyScoreTotal: 0,
+  dailyBestRunScore: 0,
+  dailyRunsToday: 0,
+  dailyBestCombo: 1,
+  kidMode: false,
+  ghostEnabled: true,
+  miniGuideDone: false,
+  touchControlSize: 'md',
+  leftHandedControls: false,
+  levelStars: {},
+  cratesCollected: 0,
+  gatesPassed: 0,
+  rampsJumped: 0,
+  spinStreakDays: 0,
+  lastSpinDate: '',
+  unlockedChassis: ['classic'],
+  equippedChassis: 'classic',
+  bossesCleared: 0,
+  coinsCollected: 0,
+  autoSteerAssist: false,
 };
 
 export const COSMETIC_VARIANTS: Record<
@@ -820,13 +1242,14 @@ export function getDailySeedForecast(dateKey = getLocalDateKey()): DailyWeatherF
     h ^= dateKey.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  const modes: WeatherPhase[] = ['morning', 'flurry', 'sunset', 'aurora'];
+  const modes: WeatherPhase[] = ['morning', 'flurry', 'sunset', 'aurora', 'morning_fog'];
   const weatherMode = modes[h % modes.length];
   const conditions: Record<WeatherPhase, string> = {
     morning: 'Sunlit Powder',
     flurry: 'Crisp Flurry',
     sunset: 'Alpenglow Drift',
     aurora: 'Aurora Squall',
+    morning_fog: 'Tranquil Morning Fog',
   };
   const snowfallLabel = weatherMode === 'flurry' || weatherMode === 'aurora' ? 'Heavy (3.2 cm/h)' : 'Light (1.1 cm/h)';
   const windKmh = 10 + (h % 26);
@@ -1107,7 +1530,7 @@ export function sanitizeProgress(raw: Partial<PlayerProgress>): PlayerProgress {
     'starlight',
   ];
   const validLangs: LanguageCode[] = ['en', 'es', 'fr', 'ja', 'hi'];
-  const validWeather: WeatherMode[] = ['auto', 'morning', 'flurry', 'sunset', 'aurora'];
+  const validWeather: WeatherMode[] = ['auto', 'morning', 'flurry', 'sunset', 'aurora', 'morning_fog'];
   const validSnowmen: SnowmanStyle[] = ['classic', 'cocoa_chef', 'aurora_wizard', 'royal_frost'];
   const validPets: PetKind[] = ['none', 'penguin', 'husky', 'fox', 'polar_cub'];
   const validNonEmptyPets: Array<Exclude<PetKind, 'none'>> = ['penguin', 'husky', 'fox', 'polar_cub'];
@@ -1197,7 +1620,7 @@ export function sanitizeProgress(raw: Partial<PlayerProgress>): PlayerProgress {
       ? raw.dailyWeatherBonusDate
       : DEFAULT_PROGRESS.dailyWeatherBonusDate;
 
-  const validThemes: WorldTheme[] = ['winter', 'jungle', 'desert', 'ocean', 'sakura'];
+  const validThemes: WorldTheme[] = ['winter', 'jungle', 'desert', 'ocean', 'sakura', 'morning_fog'];
   const validStations: RadioStationId[] = [
     'winter_chill',
     'hearth_lofi',
@@ -1217,6 +1640,10 @@ export function sanitizeProgress(raw: Partial<PlayerProgress>): PlayerProgress {
     typeof raw.dailyChallengeDoneDate === 'string' && raw.dailyChallengeDoneDate.length <= 16
       ? raw.dailyChallengeDoneDate
       : DEFAULT_PROGRESS.dailyChallengeDoneDate;
+  const dailyPuzzleDoneDate =
+    typeof raw.dailyPuzzleDoneDate === 'string' && raw.dailyPuzzleDoneDate.length <= 16
+      ? raw.dailyPuzzleDoneDate
+      : DEFAULT_PROGRESS.dailyPuzzleDoneDate;
   const tempCosmeticExpiresDate =
     typeof raw.tempCosmeticExpiresDate === 'string' && raw.tempCosmeticExpiresDate.length <= 16
       ? raw.tempCosmeticExpiresDate
@@ -1318,6 +1745,7 @@ export function sanitizeProgress(raw: Partial<PlayerProgress>): PlayerProgress {
         ? raw.spatial8dEnabled
         : DEFAULT_PROGRESS.spatial8dEnabled,
     dailyChallengeDoneDate,
+    dailyPuzzleDoneDate,
     tempCosmeticReward,
     tempCosmeticExpiresDate,
     adsWatchedCount: clampInt(raw.adsWatchedCount, 0, 1_000_000, DEFAULT_PROGRESS.adsWatchedCount),
@@ -1370,5 +1798,117 @@ export function sanitizeProgress(raw: Partial<PlayerProgress>): PlayerProgress {
           ? Number(Math.max(0, Math.min(1, (raw.soundVolumes as { chatter: number }).chatter)).toFixed(2))
           : DEFAULT_PROGRESS.soundVolumes.chatter,
     },
+    favoriteResortId: MOUNTAIN_RESORTS.some((r) => r.id === raw.favoriteResortId)
+      ? String(raw.favoriteResortId)
+      : DEFAULT_PROGRESS.favoriteResortId,
+    hdSharpness:
+      typeof raw.hdSharpness === 'number' && Number.isFinite(raw.hdSharpness)
+        ? Number(Math.max(0, Math.min(1, raw.hdSharpness)).toFixed(2))
+        : DEFAULT_PROGRESS.hdSharpness,
+    dailyQuestBonusDate:
+      typeof raw.dailyQuestBonusDate === 'string' && raw.dailyQuestBonusDate.length <= 16
+        ? raw.dailyQuestBonusDate
+        : DEFAULT_PROGRESS.dailyQuestBonusDate,
+    academyQuizDone:
+      typeof raw.academyQuizDone === 'boolean'
+        ? raw.academyQuizDone
+        : DEFAULT_PROGRESS.academyQuizDone,
+    academyMathSolvedDate:
+      typeof raw.academyMathSolvedDate === 'string' && raw.academyMathSolvedDate.length <= 16
+        ? raw.academyMathSolvedDate
+        : DEFAULT_PROGRESS.academyMathSolvedDate,
+    dailyScoreDate:
+      typeof raw.dailyScoreDate === 'string' && raw.dailyScoreDate.length <= 16
+        ? raw.dailyScoreDate
+        : DEFAULT_PROGRESS.dailyScoreDate,
+    dailyScoreTotal:
+      typeof raw.dailyScoreTotal === 'number' && Number.isFinite(raw.dailyScoreTotal)
+        ? Math.max(0, Math.min(1_000_000_000, Math.floor(raw.dailyScoreTotal)))
+        : DEFAULT_PROGRESS.dailyScoreTotal,
+    dailyBestRunScore:
+      typeof raw.dailyBestRunScore === 'number' && Number.isFinite(raw.dailyBestRunScore)
+        ? Math.max(0, Math.min(1_000_000_000, Math.floor(raw.dailyBestRunScore)))
+        : DEFAULT_PROGRESS.dailyBestRunScore,
+    dailyRunsToday:
+      typeof raw.dailyRunsToday === 'number' && Number.isFinite(raw.dailyRunsToday)
+        ? Math.max(0, Math.min(100_000, Math.floor(raw.dailyRunsToday)))
+        : DEFAULT_PROGRESS.dailyRunsToday,
+    dailyBestCombo:
+      typeof raw.dailyBestCombo === 'number' && Number.isFinite(raw.dailyBestCombo)
+        ? Math.max(1, Math.min(1000, Math.floor(raw.dailyBestCombo)))
+        : DEFAULT_PROGRESS.dailyBestCombo,
+    kidMode: typeof raw.kidMode === 'boolean' ? raw.kidMode : DEFAULT_PROGRESS.kidMode,
+    ghostEnabled:
+      typeof raw.ghostEnabled === 'boolean' ? raw.ghostEnabled : DEFAULT_PROGRESS.ghostEnabled,
+    miniGuideDone:
+      typeof raw.miniGuideDone === 'boolean' ? raw.miniGuideDone : DEFAULT_PROGRESS.miniGuideDone,
+    touchControlSize:
+      raw.touchControlSize === 'sm' || raw.touchControlSize === 'md' || raw.touchControlSize === 'lg'
+        ? raw.touchControlSize
+        : DEFAULT_PROGRESS.touchControlSize,
+    leftHandedControls:
+      typeof raw.leftHandedControls === 'boolean'
+        ? raw.leftHandedControls
+        : DEFAULT_PROGRESS.leftHandedControls,
+    levelStars:
+      raw.levelStars && typeof raw.levelStars === 'object' && !Array.isArray(raw.levelStars)
+        ? Object.fromEntries(
+            Object.entries(raw.levelStars as Record<string, unknown>)
+              .filter(
+                ([k, v]) =>
+                  k.length > 0 &&
+                  k.length <= 48 &&
+                  typeof v === 'number' &&
+                  Number.isFinite(v)
+              )
+              .slice(0, 120)
+              .map(([k, v]) => [k, Math.max(0, Math.min(3, Math.floor(v as number)))])
+          )
+        : {},
+    cratesCollected:
+      typeof raw.cratesCollected === 'number' && Number.isFinite(raw.cratesCollected)
+        ? Math.max(0, Math.min(1_000_000, Math.floor(raw.cratesCollected)))
+        : 0,
+    gatesPassed:
+      typeof raw.gatesPassed === 'number' && Number.isFinite(raw.gatesPassed)
+        ? Math.max(0, Math.min(1_000_000, Math.floor(raw.gatesPassed)))
+        : 0,
+    rampsJumped:
+      typeof raw.rampsJumped === 'number' && Number.isFinite(raw.rampsJumped)
+        ? Math.max(0, Math.min(1_000_000, Math.floor(raw.rampsJumped)))
+        : 0,
+    spinStreakDays:
+      typeof raw.spinStreakDays === 'number' && Number.isFinite(raw.spinStreakDays)
+        ? Math.max(0, Math.min(3650, Math.floor(raw.spinStreakDays)))
+        : 0,
+    lastSpinDate:
+      typeof raw.lastSpinDate === 'string' && raw.lastSpinDate.length <= 16
+        ? raw.lastSpinDate
+        : '',
+    unlockedChassis: (() => {
+      const valid = new Set<TruckChassisId>(['classic', 'monster', 'cyber', 'retro', 'turbine']);
+      const list = Array.isArray(raw.unlockedChassis)
+        ? raw.unlockedChassis.filter((id): id is TruckChassisId => typeof id === 'string' && valid.has(id as TruckChassisId))
+        : [];
+      return Array.from(new Set<TruckChassisId>(['classic', ...list]));
+    })(),
+    equippedChassis: (() => {
+      const valid = new Set<TruckChassisId>(['classic', 'monster', 'cyber', 'retro', 'turbine']);
+      return typeof raw.equippedChassis === 'string' && valid.has(raw.equippedChassis as TruckChassisId)
+        ? (raw.equippedChassis as TruckChassisId)
+        : DEFAULT_PROGRESS.equippedChassis;
+    })(),
+    bossesCleared:
+      typeof raw.bossesCleared === 'number' && Number.isFinite(raw.bossesCleared)
+        ? Math.max(0, Math.min(1_000_000, Math.floor(raw.bossesCleared)))
+        : 0,
+    coinsCollected:
+      typeof raw.coinsCollected === 'number' && Number.isFinite(raw.coinsCollected)
+        ? Math.max(0, Math.min(10_000_000, Math.floor(raw.coinsCollected)))
+        : 0,
+    autoSteerAssist:
+      typeof raw.autoSteerAssist === 'boolean'
+        ? raw.autoSteerAssist
+        : DEFAULT_PROGRESS.autoSteerAssist,
   };
 }

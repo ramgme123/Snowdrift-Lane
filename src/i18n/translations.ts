@@ -16,18 +16,19 @@ export interface Translations {
   festival: string;
   missions: string;
   leaderboard: string;
+  dailyLeaderboard: string;
   cloudSave: string;
   history: string;
   settings: string;
   hideHud: string;
   showHud: string;
   pauseTitle: string;
+  mainMenu: string;
   victoryTitle: string;
   victorySubtitle: string;
   nextNeighborhood: string;
   replaySeed: string;
   shareScore: string;
-  downloadPostcard: string;
   copiedToast: string;
   welcomeBackTitle: string;
   welcomeBackDesc: string;
@@ -77,6 +78,8 @@ export interface Translations {
   weatherFlurry: string;
   weatherSunset: string;
   weatherAurora: string;
+  weatherMorningFog: string;
+  heavyDriftToast: string;
   feverLabel: string;
   feverActiveLabel: string;
   cottageLitToast: string;
@@ -170,15 +173,6 @@ export interface Translations {
   minimapTitle: string;
   minimapSubtitle: string;
   plowNow: string;
-  photoMode: string;
-  photoModeHint: string;
-  blurDofLabel: string;
-  toggleUiLabel: string;
-  capturePhoto: string;
-  exitPhotoMode: string;
-  replayEditor: string;
-  replayEditorDesc: string;
-  exportHighlightClip: string;
   climateBlizzard: string;
   climateSunshine: string;
   wildlifeToast: string;
@@ -204,6 +198,19 @@ export interface Translations {
   ambientProfileLabel: string;
   bestTimeLabel: string;
   fastTravelTitle: string;
+  dailyPuzzleTitle: string;
+  dailyPuzzlePlay: string;
+  dailyPuzzleDone: string;
+  dailyPuzzleDesc: string;
+  questBoardTitle: string;
+  questSnowVolumeDeepTitle: string;
+  questCottageWarmTitle: string;
+  questMasterBonusTitle: string;
+  questMasterBonusDesc: string;
+  claimMasterBonus: string;
+  academyTab: string;
+  academyTitle: string;
+  academySubtitle: string;
 }
 
 export const TRANSLATIONS: Record<LanguageCode, Translations> = {
@@ -223,18 +230,19 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     festival: 'Festival',
     missions: 'Missions',
     leaderboard: 'Leaders',
-    cloudSave: 'Cloud',
+    dailyLeaderboard: 'Daily Top',
+    cloudSave: 'Backup',
     history: 'History',
     settings: 'Settings',
     hideHud: 'Hide HUD',
     showHud: 'Show HUD',
     pauseTitle: 'Cozy Break',
+    mainMenu: 'Main Menu',
     victoryTitle: 'Lane Sparkling Clean!',
     victorySubtitle: 'Every neighbor can step out for hot cocoa.',
     nextNeighborhood: 'Next Neighborhood',
     replaySeed: 'Replay Lane',
     shareScore: 'Share Score',
-    downloadPostcard: 'Save Postcard',
     copiedToast: 'Copied!',
     welcomeBackTitle: 'Welcome Back, Neighbor!',
     welcomeBackDesc: 'Your Cozy Plow Crew kept clearing paths while you were away.',
@@ -258,12 +266,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     upgradeBuddy: 'SnowPup Mini-Plow',
     upgradeBuddyDesc: 'Autonomous helper bot that plows alongside you',
     truckFinish: 'Truck Finish',
-    signInGoogle: 'Sign in with Google',
+    signInGoogle: 'Backup Profile',
     signOut: 'Sign Out',
-    syncNow: 'Sync Cloud Now',
-    syncedStatus: 'Cloud Synced',
-    offlineStatus: 'Offline Cache (Auto-Syncs)',
-    guestStatus: 'Local Save (Sign in for Cloud)',
+    syncNow: 'Sync Now',
+    syncedStatus: 'Synced',
+    offlineStatus: 'Offline Save Ready',
+    guestStatus: 'Saved locally on this device',
     exportBackup: 'Export JSON',
     importBackup: 'Import JSON',
     searchPlaceholder: 'Search lane, seed, or biome...',
@@ -284,6 +292,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     weatherFlurry: 'Crisp Flurry',
     weatherSunset: 'Golden Dusk',
     weatherAurora: 'Aurora Gusts',
+    weatherMorningFog: 'Tranquil Morning Fog',
+    heavyDriftToast: 'Heavy snowdrift! Hold Boost or upgrade Blade Lv.3 to break through!',
     feverLabel: 'Cozy Fever',
     feverActiveLabel: 'FEVER 2X!',
     cottageLitToast: 'Driveway cleared! Neighbor lit the porch!',
@@ -371,15 +381,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     minimapTitle: 'Neighborhood Atlas',
     minimapSubtitle: 'Top-down 2D mini-maps of all your unlocked winter lanes.',
     plowNow: 'Plow Now',
-    photoMode: 'Photo Mode',
-    photoModeHint: 'Drag / WASD pan · Scroll zoom · Frame your winter village',
-    blurDofLabel: 'Soft Lens DOF',
-    toggleUiLabel: 'Toggle UI [U]',
-    capturePhoto: 'Snap Photo',
-    exitPhotoMode: 'Exit Photo Mode',
-    replayEditor: 'Highlight Replay Editor',
-    replayEditorDesc: 'Trim your Ghost recording around peak clearing moments and export a shareable clip.',
-    exportHighlightClip: 'Record & Export Clip',
     climateBlizzard: 'Blizzard Surge · +50% Score & Flakes',
     climateSunshine: 'Alpine Sunshine · +25% Speed',
     wildlifeToast: 'Winter wildlife spotted! +20 ❄️',
@@ -405,6 +406,19 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     ambientProfileLabel: 'Soundscape Profile',
     bestTimeLabel: 'Best Time',
     fastTravelTitle: 'Fast Travel (500+ Run Score)',
+    dailyPuzzleTitle: 'Daily Procedural Puzzle',
+    dailyPuzzlePlay: 'Play Puzzle',
+    dailyPuzzleDone: 'Puzzle Solved Today!',
+    dailyPuzzleDesc: 'Unique sculpted snowdrift pattern with extra golden snowflakes.',
+    questBoardTitle: 'Daily Quest Board',
+    questSnowVolumeDeepTitle: 'Clear Heavy Snow Volume',
+    questCottageWarmTitle: 'Warm Hearth Cottages Today',
+    questMasterBonusTitle: 'Daily Quest Master Chest',
+    questMasterBonusDesc: 'Complete & claim all daily snow volume and cottage quests for a bonus chest.',
+    claimMasterBonus: 'Open Master Chest',
+    academyTab: 'Academy',
+    academyTitle: 'Winter Plow Academy',
+    academySubtitle: 'Interactive lessons & pro routing techniques to maximize snow volume, combos, and cozy village warmth.',
   },
   es: {
     titleTagline: 'Aventura Isométrica de Quitanieves',
@@ -422,18 +436,19 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     festival: 'Festival',
     missions: 'Misiones',
     leaderboard: 'Ranking',
+    dailyLeaderboard: 'Top Diario',
     cloudSave: 'Nube',
     history: 'Historial',
     settings: 'Ajustes',
     hideHud: 'Ocultar HUD',
     showHud: 'Mostrar HUD',
     pauseTitle: 'Pausa Acogedora',
+    mainMenu: 'Menú Principal',
     victoryTitle: '¡Camino Reluciente!',
     victorySubtitle: 'Todos los vecinos pueden salir por chocolate caliente.',
     nextNeighborhood: 'Siguiente Barrio',
     replaySeed: 'Repetir Ruta',
     shareScore: 'Compartir',
-    downloadPostcard: 'Guardar Postal',
     copiedToast: '¡Copiado!',
     welcomeBackTitle: '¡Bienvenido de nuevo!',
     welcomeBackDesc: 'Tu equipo siguió limpiando caminos mientras descansabas.',
@@ -483,6 +498,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     weatherFlurry: 'Nevisca Viva',
     weatherSunset: 'Ocaso Dorado',
     weatherAurora: 'Aurora Boreal',
+    weatherMorningFog: 'Niebla Matinal',
+    heavyDriftToast: '¡Ventisquero denso! ¡Mantén Turbo o Pala Nv.3 para romperlo!',
     feverLabel: 'Fiebre Invernal',
     feverActiveLabel: '¡FIEBRE 2X!',
     cottageLitToast: '¡Entrada limpia! ¡Porche iluminado!',
@@ -570,15 +587,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     minimapTitle: 'Atlas de Barrios',
     minimapSubtitle: 'Mini-mapas 2D de todas las rutas desbloqueadas.',
     plowNow: 'Jugar',
-    photoMode: 'Modo Foto',
-    photoModeHint: 'Arrastra / WASD mueve · Rueda zoom',
-    blurDofLabel: 'Desenfoque DOF',
-    toggleUiLabel: 'Ocultar UI [U]',
-    capturePhoto: 'Capturar Foto',
-    exitPhotoMode: 'Salir',
-    replayEditor: 'Editor de Repetición',
-    replayEditorDesc: 'Recorta los mejores momentos de tu Fantasma y exporta un clip.',
-    exportHighlightClip: 'Grabar y Exportar Clip',
     climateBlizzard: 'Ventisca Intensa · +50% Puntos',
     climateSunshine: 'Sol Alpino · +25% Velocidad',
     wildlifeToast: '¡Fauna invernal vista! +20 ❄️',
@@ -604,6 +612,19 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     ambientProfileLabel: 'Perfil Ambiental',
     bestTimeLabel: 'Mejor Tiempo',
     fastTravelTitle: 'Viaje Rápido (500+ Puntos)',
+    dailyPuzzleTitle: 'Puzle Diario Procedural',
+    dailyPuzzlePlay: 'Jugar Puzle',
+    dailyPuzzleDone: '¡Puzle Resuelto Hoy!',
+    dailyPuzzleDesc: 'Patrón único de nieve esculpida con copos dorados extra.',
+    questBoardTitle: 'Tablero de Misiones Diarias',
+    questSnowVolumeDeepTitle: 'Despejar Gran Volumen de Nieve',
+    questCottageWarmTitle: 'Iluminar Cabañas Acogedoras Hoy',
+    questMasterBonusTitle: 'Cofre Maestro Diario',
+    questMasterBonusDesc: 'Completa y reclama todas las misiones diarias para abrir el cofre.',
+    claimMasterBonus: 'Abrir Cofre Maestro',
+    academyTab: 'Academia',
+    academyTitle: 'Academia Quitanieves',
+    academySubtitle: 'Lecciones interactivas y técnicas profesionales para maximizar combos y volumen despejado.',
   },
   fr: {
     titleTagline: 'Aventure Isométrique de Déneigement',
@@ -621,18 +642,19 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     festival: 'Festival',
     missions: 'Missions',
     leaderboard: 'Classement',
+    dailyLeaderboard: 'Top Jour',
     cloudSave: 'Cloud',
     history: 'Historique',
     settings: 'Options',
     hideHud: 'Masquer HUD',
     showHud: 'Afficher HUD',
     pauseTitle: 'Pause Douillette',
+    mainMenu: 'Menu Principal',
     victoryTitle: 'Ruelle Étincelante !',
     victorySubtitle: 'Les voisins peuvent sortir prendre un chocolat chaud.',
     nextNeighborhood: 'Quartier Suivant',
     replaySeed: 'Rejouer',
     shareScore: 'Partager',
-    downloadPostcard: 'Enregistrer',
     copiedToast: 'Copié !',
     welcomeBackTitle: 'Bon Retour, Voisin !',
     welcomeBackDesc: 'Votre équipe a continué à déneiger pendant votre absence.',
@@ -682,6 +704,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     weatherFlurry: 'Bourrasque',
     weatherSunset: 'Crépuscule Doré',
     weatherAurora: 'Aurore Boréale',
+    weatherMorningFog: 'Brume Matinale',
+    heavyDriftToast: 'Congère épaisse ! Maintenez Boost ou Lame Nv.3 pour percer !',
     feverLabel: 'Fièvre Polaire',
     feverActiveLabel: 'FIÈVRE 2X !',
     cottageLitToast: 'Allée dégagée ! Lanterne allumée !',
@@ -769,15 +793,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     minimapTitle: 'Atlas des Quartiers',
     minimapSubtitle: 'Mini-cartes 2D de tous vos quartiers débloqués.',
     plowNow: 'Déblayer',
-    photoMode: 'Mode Photo',
-    photoModeHint: 'Glisser / WASD déplacer · Molette zoom',
-    blurDofLabel: 'Flou DOF Doux',
-    toggleUiLabel: 'Masquer UI [U]',
-    capturePhoto: 'Prendre Photo',
-    exitPhotoMode: 'Quitter',
-    replayEditor: 'Éditeur de Replay',
-    replayEditorDesc: 'Découpez les moments forts de votre Fantôme et exportez un clip.',
-    exportHighlightClip: 'Exporter le Clip',
     climateBlizzard: 'Blizzard Actif · +50% Score',
     climateSunshine: 'Soleil Alpin · +25% Vitesse',
     wildlifeToast: 'Faune hivernale aperçue ! +20 ❄️',
@@ -803,6 +818,19 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     ambientProfileLabel: 'Profil Ambiant',
     bestTimeLabel: 'Meilleur Temps',
     fastTravelTitle: 'Voyage Rapide (500+ Pts)',
+    dailyPuzzleTitle: 'Puzzle Quotidien Procédural',
+    dailyPuzzlePlay: 'Jouer le Puzzle',
+    dailyPuzzleDone: 'Puzzle Résolu Aujourd’hui !',
+    dailyPuzzleDesc: 'Motif de congères sculptées unique avec flocons dorés bonus.',
+    questBoardTitle: 'Tableau des Quêtes du Jour',
+    questSnowVolumeDeepTitle: 'Déblayer un Grand Volume de Neige',
+    questCottageWarmTitle: 'Illuminer les Chalets Aujourd’hui',
+    questMasterBonusTitle: 'Coffre Maître Quotidien',
+    questMasterBonusDesc: 'Complétez et réclamez toutes les quêtes du jour pour débloquer le coffre.',
+    claimMasterBonus: 'Ouvrir le Coffre',
+    academyTab: 'Académie',
+    academyTitle: 'Académie Déneigement',
+    academySubtitle: 'Leçons interactives et techniques pro pour optimiser volume, combos et chaleur du village.',
   },
   ja: {
     titleTagline: 'ほっこり3D除雪アドベンチャー',
@@ -820,18 +848,19 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     festival: '冬祭り',
     missions: 'ミッション',
     leaderboard: 'ランキング',
+    dailyLeaderboard: 'デイリー順位',
     cloudSave: 'クラウド',
     history: '履歴',
     settings: '設定',
     hideHud: 'HUD非表示',
     showHud: 'HUD表示',
     pauseTitle: 'ほっとひと息',
+    mainMenu: 'メインメニュー',
     victoryTitle: '道がピカピカ！',
     victorySubtitle: 'みんな温かいココアを飲みに外へ出られます。',
     nextNeighborhood: '次の街へ',
     replaySeed: '同じ道をもう一度',
     shareScore: 'シェア',
-    downloadPostcard: 'ポストカード保存',
     copiedToast: 'コピーしました！',
     welcomeBackTitle: 'おかえりなさい！',
     welcomeBackDesc: 'お留守の間に除雪クルーが結晶を集めてくれました。',
@@ -881,6 +910,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     weatherFlurry: '午後の小雪',
     weatherSunset: '夕暮れサンセット',
     weatherAurora: 'オーロラの夜',
+    weatherMorningFog: '静かな朝霧',
+    heavyDriftToast: '深い雪山！ブースト長押しかブレードLv.3で突破しよう！',
     feverLabel: 'フィーバー',
     feverActiveLabel: 'FEVER 2X!',
     cottageLitToast: '玄関前クリア！明かりが灯りました！',
@@ -968,15 +999,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     minimapTitle: '街並みミニマップ図鑑',
     minimapSubtitle: '解放済みの全ネイバーフッドを2Dミニマップから再挑戦。',
     plowNow: '除雪する',
-    photoMode: 'フォトモード',
-    photoModeHint: 'ドラッグ / WASDで移動 · ホイールで拡大縮小',
-    blurDofLabel: 'ボケ味 (DOF)',
-    toggleUiLabel: 'UI表示切替 [U]',
-    capturePhoto: '写真を保存',
-    exitPhotoMode: '終了',
-    replayEditor: 'ハイライト編集',
-    replayEditorDesc: 'ゴースト記録の見どころを切り取ってクリップを作成。',
-    exportHighlightClip: 'クリップ録画＆保存',
     climateBlizzard: 'ブリザード発生 · スコア+50%',
     climateSunshine: '快晴ブースト · 速度+25%',
     wildlifeToast: '冬の動物たちに出会った！ +20 ❄️',
@@ -1002,6 +1024,19 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     ambientProfileLabel: 'サウンドスケープ',
     bestTimeLabel: 'ベストタイム',
     fastTravelTitle: 'ファストトラベル (500点以上)',
+    dailyPuzzleTitle: '本日の自動生成パズル',
+    dailyPuzzlePlay: 'パズル挑戦',
+    dailyPuzzleDone: '本日のパズル完了！',
+    dailyPuzzleDesc: '特別な雪吹きだまり地形と追加ゴールデン結晶の限定コース。',
+    questBoardTitle: 'デイリークエストボード',
+    questSnowVolumeDeepTitle: '大雪ボリュームを除雪する',
+    questCottageWarmTitle: 'コテージの窓辺を暖める',
+    questMasterBonusTitle: 'デイリー達成マスター宝箱',
+    questMasterBonusDesc: '本日のクエストをすべて受け取ってボーナス宝箱を開封しよう。',
+    claimMasterBonus: 'マスター宝箱を開ける',
+    academyTab: 'アカデミー',
+    academyTitle: '除雪ドライビング・アカデミー',
+    academySubtitle: '除雪ボリューム、コンボ継続、コテージ点灯のコツを学んでマスターしよう！',
   },
   hi: {
     titleTagline: 'शानदार कार्टून 3D स्नो-प्लो एडवेंचर',
@@ -1019,18 +1054,19 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     festival: 'उत्सव',
     missions: 'मिशन',
     leaderboard: 'लीडरबोर्ड',
+    dailyLeaderboard: 'दैनिक टॉप',
     cloudSave: 'क्लाउड',
     history: 'इतिहास',
     settings: 'सेटिंग्स',
     hideHud: 'HUD छुपाएं',
     showHud: 'HUD दिखाएं',
     pauseTitle: 'आराम विराम',
+    mainMenu: 'मुख्य मेनू',
     victoryTitle: 'रास्ता चमक उठा!',
     victorySubtitle: 'अब सभी पड़ोसी गर्म कोको का आनंद ले सकते हैं।',
     nextNeighborhood: 'अगला मोहल्ला',
     replaySeed: 'फिर से खेलें',
     shareScore: 'शेयर करें',
-    downloadPostcard: 'पोस्टकार्ड सेव करें',
     copiedToast: 'कॉपी हो गया!',
     welcomeBackTitle: 'वापसी पर स्वागत है!',
     welcomeBackDesc: 'आपकी अनुपस्थिति में आपकी टीम ने बर्फ हटाकर स्नोफ्लेक्स जमा किए।',
@@ -1080,6 +1116,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     weatherFlurry: 'दोपहर की बौछार',
     weatherSunset: 'सुनहरी शाम',
     weatherAurora: 'ऑरोरा रात',
+    weatherMorningFog: 'शांत सुबह का कोहरा',
+    heavyDriftToast: 'गहरा बर्फ का टीला! तोड़ने के लिए बूस्ट दबाए रखें या ब्लेड Lv.3 का उपयोग करें!',
     feverLabel: 'कोज़ी फीवर',
     feverActiveLabel: 'FEVER 2X!',
     cottageLitToast: 'रास्ता साफ़! कॉटेज की रोशनी जली!',
@@ -1167,15 +1205,6 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     minimapTitle: 'अनलॉक मोहल्ला एटलस',
     minimapSubtitle: 'आपके सभी अनलॉक मोहल्लों के 2D मिनी-मैप।',
     plowNow: 'अभी खेलें',
-    photoMode: 'फोटो मोड',
-    photoModeHint: 'ड्रैग / WASD से कैमरा घुमाएं · स्क्रॉल ज़ूम',
-    blurDofLabel: 'सॉफ्ट लेंस DOF',
-    toggleUiLabel: 'UI छुपाएं [U]',
-    capturePhoto: 'फोटो लें',
-    exitPhotoMode: 'बाहर निकलें',
-    replayEditor: 'हाइलाइट रीप्ले एडिटर',
-    replayEditorDesc: 'अपनी घोस्ट रिकॉर्डिंग के बेस्ट पलों को ट्रिम करके शेयर करने योग्य क्लिप बनाएं।',
-    exportHighlightClip: 'क्लिप रिकॉर्ड व सेव करें',
     climateBlizzard: 'ब्लिज़ार्ड सर्ज · +50% स्कोर व फ्लेक्स',
     climateSunshine: 'अल्पाइन धूप · +25% रफ्तार',
     wildlifeToast: 'सर्दियों के वन्यजीव मिले! +20 ❄️',
@@ -1201,5 +1230,18 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     ambientProfileLabel: 'एम्बिएंट प्रोफ़ाइल',
     bestTimeLabel: 'बेस्ट टाइम',
     fastTravelTitle: 'फास्ट ट्रैवल (500+ स्कोर)',
+    dailyPuzzleTitle: 'दैनिक प्रोसीजरल पज़ल',
+    dailyPuzzlePlay: 'पज़ल खेलें',
+    dailyPuzzleDone: 'आज का पज़ल पूरा हुआ!',
+    dailyPuzzleDesc: 'अतिरिक्त गोल्डन स्नोफ्लेक्स वाला अनोखा स्नोड्रिफ्ट पैटर्न।',
+    questBoardTitle: 'दैनिक क्वेस्ट बोर्ड',
+    questSnowVolumeDeepTitle: 'अधिक बर्फ वॉल्यूम साफ़ करें',
+    questCottageWarmTitle: 'आज कॉटेज की खिड़कियाँ रोशन करें',
+    questMasterBonusTitle: 'डेली क्वेस्ट मास्टर चेस्ट',
+    questMasterBonusDesc: 'बोनस चेस्ट पाने के लिए आज के सभी बर्फ और कॉटेज क्वेस्ट पूरे करें।',
+    claimMasterBonus: 'मास्टर चेस्ट खोलें',
+    academyTab: 'अकादमी',
+    academyTitle: 'विंटर प्लो अकादमी',
+    academySubtitle: 'ज़्यादा बर्फ वॉल्यूम, लंबा कॉम्बो और कॉटेज रोशनी के स्मार्ट तरीके सीखें।',
   },
 };

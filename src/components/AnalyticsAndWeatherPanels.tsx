@@ -25,6 +25,7 @@ import {
   Gift,
   Headphones,
   MapPin,
+  Mountain,
   Pause,
   Play,
   Radio,
@@ -33,22 +34,28 @@ import {
   SkipBack,
   SkipForward,
   Sparkles,
+  Star,
   Thermometer,
   TrendingUp,
   Wind,
 } from 'lucide-react';
 import { createRng, generateNeighborhood } from '../game/levelGenerator';
+import { fetchResort7DayForecast } from '../utils/resortWeather';
 import { Translations } from '../i18n/translations';
 import {
   COSMETIC_VARIANTS,
   CosmeticVariant,
   DailyChallengeDef,
+  DailyPuzzleDef,
   getDailyChallengeForDate,
+  getDailyPuzzleForDate,
   getLocalDateKey,
   LiveWeatherForecast,
+  MOUNTAIN_RESORTS,
   PlayerProgress,
   RADIO_STATIONS,
   RadioStationId,
+  Resort7DayForecast,
   RunHistoryEntry,
   TEMP_COSMETICS,
   WeatherPhase,
@@ -563,6 +570,8 @@ interface WeatherDynamicsPanelProps {
   windSpeedKmh?: number;
   comboDecayRatePerSec?: number;
   comboLevel?: number;
+  favoriteResortId?: string;
+  onChangeFavoriteResort?: (resortId: string) => void;
   onChangeIntensity: (val: number) => void;
   onRefreshLiveWeather: () => void;
 }
@@ -584,6 +593,8 @@ export const WeatherDynamicsPanel: React.FC<WeatherDynamicsPanelProps> = ({
   windSpeedKmh = 12,
   comboDecayRatePerSec,
   comboLevel = 1,
+  favoriteResortId = 'zermatt',
+  onChangeFavoriteResort,
   onChangeIntensity,
   onRefreshLiveWeather,
 }) => {
@@ -593,6 +604,27 @@ export const WeatherDynamicsPanel: React.FC<WeatherDynamicsPanelProps> = ({
   const [hover24h, setHover24h] = useState<number | null>(null);
   const [correlationOpen, setCorrelationOpen] = useState(true);
   const [inspectWindKmh, setInspectWindKmh] = useState<number | null>(null);
+  const [selectedResortId, setSelectedResortId] = useState<string>(favoriteResortId);
+  const [resortForecast, setResortForecast] = useState<Resort7DayForecast | null>(null);
+  const [resortLoading, setResortLoading] = useState(false);
+
+  useEffect(() => {
+    setSelectedResortId(favoriteResortId);
+  }, [favoriteResortId]);
+
+  const loadResortForecast = React.useCallback(async (resortId: string) => {
+    setResortLoading(true);
+    try {
+      const data = await fetchResort7DayForecast(resortId);
+      setResortForecast(data);
+    } finally {
+      setResortLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadResortForecast(selectedResortId);
+  }, [selectedResortId, loadResortForecast]);
 
   const hourlyData = useMemo<HourlyForecastPoint[]>(() => {
     const rng = createRng(`${seed}-wx-48`);
@@ -970,6 +1002,154 @@ export const WeatherDynamicsPanel: React.FC<WeatherDynamicsPanelProps> = ({
               </a>
             ))}
           </div>
+        )}
+      </div>
+
+      {/* Live 7-Day Mountain Resort Winter Temperature & Snowfall Forecast */}
+      <div
+        className={`p-3 rounded-2xl border-2 space-y-2.5 text-xs ${
+          isDark
+            ? 'bg-gradient-to-br from-sky-950/60 to-slate-900/90 border-sky-500/45'
+            : 'bg-gradient-to-br from-sky-50 to-white border-sky-200'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 font-bold">
+            <Mountain className="w-4 h-4 text-sky-500 shrink-0" />
+            <span className="font-display">7-Day Mountain Resort Snow &amp; Temp Forecast</span>
+            {resortForecast && (
+              <span
+                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                  resortForecast.isLive
+                    ? 'bg-emerald-500/20 text-emerald-500'
+                    : 'bg-amber-500/20 text-amber-500'
+                }`}
+              >
+                {resortForecast.isLive ? 'LIVE 7D' : 'SEASONAL'}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {onChangeFavoriteResort && (
+              <button
+                type="button"
+                onClick={() => onChangeFavoriteResort(selectedResortId)}
+                className={`px-2 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                  favoriteResortId === selectedResortId
+                    ? 'bg-amber-400/20 border-amber-400 text-amber-500'
+                    : isDark
+                    ? 'bg-slate-800 border-slate-600 text-slate-300 hover:border-amber-400'
+                    : 'bg-white border-slate-300 text-slate-700 hover:border-amber-400'
+                }`}
+                title="Save as favorite mountain resort"
+              >
+                <Star
+                  className={`w-3 h-3 ${
+                    favoriteResortId === selectedResortId ? 'fill-amber-400 text-amber-400' : ''
+                  }`}
+                />
+                <span>{favoriteResortId === selectedResortId ? 'Favorite' : 'Set Favorite'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void loadResortForecast(selectedResortId)}
+              disabled={resortLoading}
+              className="px-2 py-1 rounded-lg bg-sky-500 border border-sky-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3 h-3 ${resortLoading ? 'animate-spin' : ''}`} />
+              <span>Sync</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Mountain Resort Selector Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 cozy-scroll">
+          {MOUNTAIN_RESORTS.map((resort) => {
+            const active = selectedResortId === resort.id;
+            const isFav = favoriteResortId === resort.id;
+            return (
+              <button
+                key={resort.id}
+                type="button"
+                onClick={() => setSelectedResortId(resort.id)}
+                className={`shrink-0 px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
+                  active
+                    ? 'bg-sky-600 border-sky-400 text-white shadow-sm'
+                    : isDark
+                    ? 'bg-slate-800/80 border-slate-700 text-slate-200 hover:border-slate-500'
+                    : 'bg-white border-slate-200 text-slate-800 hover:border-sky-300'
+                }`}
+              >
+                <span>{resort.badge}</span>
+                <span>{resort.name}</span>
+                {isFav && <Star className="w-2.5 h-2.5 fill-amber-300 text-amber-300" />}
+              </button>
+            );
+          })}
+        </div>
+
+        {resortForecast && (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-xl bg-slate-500/10">
+              <span className="font-bold">
+                {resortForecast.resortName}, {resortForecast.country} ({resortForecast.elevationM}m)
+              </span>
+              <div className="flex items-center gap-3 font-mono-nums font-bold">
+                <span className="text-sky-500">
+                  ❄️ 7-Day Snow:{' '}
+                  {resortForecast.days
+                    .reduce((acc, d) => acc + d.snowfallCm, 0)
+                    .toFixed(1)}{' '}
+                  cm
+                </span>
+                <span className="text-rose-500">
+                  🌡️ {Math.min(...resortForecast.days.map((d) => d.tempMinC))}°C /{' '}
+                  {Math.max(...resortForecast.days.map((d) => d.tempMaxC))}°C
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-7 gap-1.5">
+              {resortForecast.days.map((day) => {
+                const maxSnow = Math.max(
+                  4,
+                  ...resortForecast.days.map((d) => d.snowfallCm)
+                );
+                const snowBarPct = Math.round((day.snowfallCm / maxSnow) * 100);
+                return (
+                  <div
+                    key={day.date}
+                    className={`p-2 rounded-xl border flex flex-col justify-between gap-1 text-center ${
+                      isDark
+                        ? 'bg-slate-900/75 border-slate-700'
+                        : 'bg-white border-sky-100 shadow-xs'
+                    }`}
+                  >
+                    <div className="text-[11px] font-display font-bold truncate">
+                      {day.dayLabel}
+                    </div>
+                    <div className="text-[10px] opacity-75 truncate">{day.conditionLabel}</div>
+                    <div className="font-mono-nums text-[11px] font-bold">
+                      <span className="text-rose-500">{day.tempMaxC}°</span>
+                      <span className="opacity-45"> / </span>
+                      <span className="text-sky-500">{day.tempMinC}°C</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-slate-500/20 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300"
+                        style={{ width: `${Math.max(8, snowBarPct)}%` }}
+                      />
+                    </div>
+                    <div className="font-mono-nums text-[10px] font-bold text-sky-500">
+                      ❄️ {day.snowfallCm} cm
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
 
@@ -1757,19 +1937,24 @@ interface DailyChallengePanelProps {
   t: Translations;
   progress: PlayerProgress;
   onStartChallenge: (challenge: DailyChallengeDef) => void;
+  onStartPuzzle?: (puzzle: DailyPuzzleDef) => void;
 }
 
 export const DailyChallengePanel: React.FC<DailyChallengePanelProps> = ({
   t,
   progress,
   onStartChallenge,
+  onStartPuzzle,
 }) => {
   const isDark = progress.darkMode;
   const todayKey = getLocalDateKey();
   const challenge = useMemo(() => getDailyChallengeForDate(todayKey), [todayKey]);
+  const puzzle = useMemo(() => getDailyPuzzleForDate(todayKey), [todayKey]);
   const completedToday = progress.dailyChallengeDoneDate === todayKey;
+  const puzzleDoneToday = progress.dailyPuzzleDoneDate === todayKey;
   const rewardCosmetic = TEMP_COSMETICS[challenge.tempCosmetic];
   const worldDef = WORLD_THEMES[challenge.recommendedTheme];
+  const puzzleWorldDef = WORLD_THEMES[puzzle.recommendedTheme];
 
   return (
     <div className="space-y-3.5">
@@ -1848,6 +2033,63 @@ export const DailyChallengePanel: React.FC<DailyChallengePanelProps> = ({
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>{t.dailyChallengePlay}</span>
           </button>
+        </div>
+      </div>
+
+      {/* Daily Procedural Puzzle Seed Card */}
+      <div
+        className={`p-4 rounded-2xl border-2 space-y-3 ${
+          isDark
+            ? 'bg-gradient-to-br from-sky-950/45 to-slate-800/80 border-sky-400/50'
+            : 'bg-gradient-to-br from-[#f0f9ff] to-[#fffaf0] border-sky-300'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-display font-bold">
+              <span className="text-xl">{puzzle.badge}</span>
+              <span>
+                {t.dailyPuzzleTitle}: {puzzle.title}
+              </span>
+            </div>
+            <p className="text-xs opacity-80 mt-0.5 font-medium">
+              Seed <span className="font-mono-nums font-bold">{puzzle.seed}</span> ·{' '}
+              {puzzle.patternLabel} · {puzzleWorldDef.badge} {puzzleWorldDef.label}
+            </p>
+          </div>
+          <span
+            className={`px-3 py-1 rounded-xl text-xs font-bold font-mono-nums ${
+              puzzleDoneToday
+                ? 'bg-emerald-500/20 text-emerald-500'
+                : 'bg-sky-500/15 text-sky-500'
+            }`}
+          >
+            {puzzleDoneToday ? `✓ ${t.dailyPuzzleDone}` : `+${puzzle.bonusFlakes} ❄️`}
+          </span>
+        </div>
+
+        <p className="text-xs opacity-85 font-medium">{t.dailyPuzzleDesc}</p>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+            <span className="px-2.5 py-1 rounded-xl bg-amber-400/20 border border-amber-400/50 text-amber-600 dark:text-amber-300 font-mono-nums">
+              ❄️ +{puzzle.bonusFlakes} Bonus
+            </span>
+            <span className="px-2.5 py-1 rounded-xl bg-sky-500/15 border border-sky-400/40 text-sky-600 dark:text-sky-300 font-mono-nums">
+              ✨ {puzzle.goldenFlakeCount} Starlight Flakes
+            </span>
+          </div>
+
+          {onStartPuzzle && (
+            <button
+              type="button"
+              onClick={() => onStartPuzzle(puzzle)}
+              className="px-4 py-2 rounded-xl font-display font-bold text-xs text-white bg-gradient-to-b from-[#38bdf8] to-[#0284c7] border-2 border-[#0369a1] border-b-4 hover:brightness-105 active:translate-y-0.5 active:border-b-2 flex items-center gap-1.5 cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>{t.dailyPuzzlePlay}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Flame, Sparkles, X } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { cozyAudio } from './audio/cozyAudio';
 import { AdMobInterstitialModal, AdMobRewardedModal } from './components/AdMobManager';
-import { BottomDock, getUpgradeCost, UpgradeField } from './components/BottomDock';
+import { getUpgradeCost, UpgradeField } from './utils/upgrades';
 import {
   AchievementToast,
   AchievementToastData,
@@ -11,12 +11,17 @@ import {
   HolidayFireworksOverlay,
 } from './components/CelebrationEffects';
 import { GameHUD } from './components/GameHUD';
-import {
-  PauseVictoryModal,
-  PhotoModeOverlay,
-  ReplayEditorModal,
-} from './components/Modals';
 import { TitleOverlay } from './components/TitleOverlay';
+
+const LazyPauseVictoryModal = React.lazy(() =>
+  import('./components/Modals').then((m) => ({ default: m.PauseVictoryModal }))
+);
+const LazyBottomDock = React.lazy(() =>
+  import('./components/BottomDock').then((m) => ({ default: m.BottomDock }))
+);
+const LazySettingsModal = React.lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
 import { WeatherAlertToast } from './components/WeatherAlertToast';
 import {
   contributeGlobalEvent,
@@ -28,8 +33,10 @@ import {
   signInWithGoogle,
   signOutUser,
   subscribeAuth,
+  subscribeDailyLeaderboard,
   subscribeGlobalEvent,
   subscribeLeaderboard,
+  syncDailyLeaderboardEntry,
   syncLeaderboardEntry,
 } from './firebase/firebaseClient';
 import { generateRandomSeed } from './game/levelGenerator';
@@ -38,12 +45,17 @@ import { TRANSLATIONS } from './i18n/translations';
 import {
   computeStreakMultiplier,
   COZY_PET_CATALOG,
+  DAILY_QUEST_MASTER_REWARD,
   DailyChallengeDef,
+  DailyLeaderboardEntry,
   DailyMission,
+  DailyPuzzleDef,
   DEFAULT_PROGRESS,
   DockTab,
   GameScreen,
   getDailyChallengeForDate,
+  getDailyPuzzleForDate,
+  getDailyQuestBoard,
   getDailySeedForecast,
   getDailyStreakReward,
   getLocalDateKey,
@@ -55,7 +67,6 @@ import {
   LiveHudState,
   LiveWeatherForecast,
   PetKind,
-  PhotoFilterId,
   PlayerProgress,
   resolveWeatherForHour,
   RunHistoryEntry,
@@ -81,13 +92,6 @@ const STORAGE_GHOSTS_KEY = 'snowdrift_lane_ghosts_v1';
 const STORAGE_EVENT_PENDING_KEY = 'snowdrift_lane_event_pending_v1';
 const STORAGE_EVENT_CONTRIBUTED_KEY = 'snowdrift_lane_event_contributed_v1';
 
-const INITIAL_MISSIONS: DailyMission[] = [
-  { id: 'm_snow', titleKey: 'missionSnowTitle', target: 120, progress: 0, reward: 90, claimed: false },
-  { id: 'm_combo', titleKey: 'missionComboTitle', target: 6, progress: 1, reward: 110, claimed: false },
-  { id: 'm_cottage', titleKey: 'missionCottageTitle', target: 4, progress: 0, reward: 140, claimed: false },
-  { id: 'm_gift', titleKey: 'missionGiftTitle', target: 2, progress: 0, reward: 125, claimed: false },
-];
-
 function readStoredProgress(): PlayerProgress {
   try {
     const raw = localStorage.getItem(STORAGE_PROGRESS_KEY);
@@ -110,16 +114,29 @@ function readStoredRuns(): RunHistoryEntry[] {
 }
 
 function readStoredMissions(): DailyMission[] {
+  const freshBoard = getDailyQuestBoard(getLocalDateKey());
   try {
     const raw = localStorage.getItem(STORAGE_MISSIONS_KEY);
-    if (!raw) return INITIAL_MISSIONS;
+    if (!raw) return freshBoard;
     const parsed = JSON.parse(raw);
     if (parsed && parsed.day === new Date().toDateString() && Array.isArray(parsed.list)) {
-      return parsed.list;
+      const byId = new Map<string, DailyMission>();
+      for (const item of parsed.list as DailyMission[]) {
+        if (item && typeof item.id === 'string') byId.set(item.id, item);
+      }
+      return freshBoard.map((q) => {
+        const old = byId.get(q.id);
+        if (!old) return q;
+        return {
+          ...q,
+          progress: Math.min(q.target, Math.max(0, Number(old.progress) || 0)),
+          claimed: Boolean(old.claimed),
+        };
+      });
     }
-    return INITIAL_MISSIONS;
+    return freshBoard;
   } catch {
-    return INITIAL_MISSIONS;
+    return freshBoard;
   }
 }
 
@@ -247,6 +264,9 @@ export default function App() {
   );
   const [syncing, setSyncing] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [dailyLeaderboard, setDailyLeaderboard] = useState<DailyLeaderboardEntry[]>([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const resumeAfterSettingsRef = useRef(false);
   const [remoteGlobalEvent, setRemoteGlobalEvent] =
     useState<GlobalEventState>(DEFAULT_GLOBAL_EVENT);
   const [pendingEventSnow, setPendingEventSnow] = useState<number>(() =>
@@ -266,14 +286,10 @@ export default function App() {
     minutes: number;
     flakes: number;
   } | null>(null);
-  const [postcardUrl, setPostcardUrl] = useState<string | null>(null);
   const [copiedToast, setCopiedToast] = useState(false);
   const [liveWeather, setLiveWeather] = useState<LiveWeatherForecast | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
-  const [replayGhost, setReplayGhost] = useState<GhostRecording | null>(null);
-  const [returnToScreenAfterTool, setReturnToScreenAfterTool] = useState<'paused' | 'victory'>('paused');
   const [lastRunTimeline, setLastRunTimeline] = useState<RunProgressSample[]>([]);
-  const [photoFilter, setPhotoFilter] = useState<PhotoFilterId>('none');
   const lastDynamicClimateTriggerRef = useRef<{ ms: number; tier: number }>({ ms: 0, tier: 0 });
   const [achievementToast, setAchievementToast] = useState<AchievementToastData | null>(null);
   const achievementTimerRef = useRef<number | null>(null);
@@ -513,17 +529,55 @@ export default function App() {
   }, [hud.climateEvent, hud.combo, hud.runScore, screen]);
 
   const fetchLiveWeather = useCallback(async () => {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const buildOfflineFallback = (): LiveWeatherForecast => {
+      const month = new Date().getMonth();
+      const winterPeak = month === 11 || month <= 2;
+      return {
+        region: 'Alpine Ridge',
+        condition: winterPeak ? 'Crisp Morning Mist' : 'Tranquil Flurries',
+        temperatureC: winterPeak ? -6 : -2,
+        windKmh: 14,
+        snowfallCmPerHr: winterPeak ? 2.1 : 1.2,
+        intensityMult: winterPeak ? 1.1 : 0.9,
+        windMult: 1.0,
+        summary: 'Local seasonal alpine snowpack profile active.',
+        sources: [],
+        fetchedAtMs: Date.now(),
+        isLive: false,
+        weatherWarning: null,
+      };
+    };
+
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    const protocol = typeof window !== 'undefined' ? window.location.protocol : '';
+    const isStaticHost =
+      protocol === 'file:' ||
+      host.endsWith('.github.io') ||
+      host === 'appassets.androidplatform.net';
+
+    if (isStaticHost || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      const fb = buildOfflineFallback();
+      setLiveWeather(fb);
+      engineRef.current?.setLiveWeatherForecast(fb);
+      return;
+    }
     setWeatherLoading(true);
     try {
       const res = await fetch('/api/weather-forecast');
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as LiveWeatherForecast;
         setLiveWeather(data);
         engineRef.current?.setLiveWeatherForecast(data);
+      } else {
+        const fb = buildOfflineFallback();
+        setLiveWeather(fb);
+        engineRef.current?.setLiveWeatherForecast(fb);
       }
     } catch {
-      // Offline / fallback
+      const fb = buildOfflineFallback();
+      setLiveWeather(fb);
+      engineRef.current?.setLiveWeatherForecast(fb);
     } finally {
       setWeatherLoading(false);
     }
@@ -566,6 +620,10 @@ export default function App() {
     try {
       await saveCloudProgress(uid, latestProgress);
       await syncLeaderboardEntry(uid, latestProgress);
+      const todayKey = getLocalDateKey();
+      if (latestProgress.dailyScoreDate === todayKey && latestProgress.dailyScoreTotal > 0) {
+        await syncDailyLeaderboardEntry(uid, latestProgress, todayKey);
+      }
       localStorage.removeItem(STORAGE_PENDING_SYNC_KEY);
     } catch {
       // Queued for retry when online
@@ -701,6 +759,13 @@ export default function App() {
       () => {}
     );
 
+    const todayKey = getLocalDateKey();
+    const unsubDailyLb = subscribeDailyLeaderboard(
+      todayKey,
+      (entries) => setDailyLeaderboard(entries),
+      () => {}
+    );
+
     const unsubGlobalEvent = subscribeGlobalEvent(
       (ev) => setRemoteGlobalEvent(ev),
       () => {}
@@ -709,9 +774,10 @@ export default function App() {
     return () => {
       unsubAuth();
       unsubLb();
+      unsubDailyLb();
       unsubGlobalEvent();
     };
-  }, [commitProgress, flushGlobalEventSnow, performCloudSync]);
+  }, [commitProgress, flushGlobalEventSnow, performCloudSync, showDailyLoginToast]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -765,16 +831,27 @@ export default function App() {
           giftsOpened: prev.giftsOpened + 1,
         }));
       },
+      onPickupEvent: (kind) => {
+        commitProgress((prev) => ({
+          ...prev,
+          cratesCollected: prev.cratesCollected + (kind === 'crate' ? 1 : 0),
+          gatesPassed: prev.gatesPassed + (kind === 'gate' ? 1 : 0),
+          rampsJumped: prev.rampsJumped + (kind === 'ramp' ? 1 : 0),
+          bossesCleared: prev.bossesCleared + (kind === 'boss' ? 1 : 0),
+          coinsCollected: prev.coinsCollected + (kind === 'coin' ? 1 : 0),
+        }));
+      },
       onMissionEvent: (evt) => {
+        const volGain = evt.snowVolumeDelta ?? evt.snowDelta ?? 0;
         updateMissions((prev) =>
           prev.map((m) => {
             if (m.claimed) return m;
             let nextProgress = m.progress;
-            if (m.id === 'm_snow' && evt.snowDelta) {
-              nextProgress = Math.min(m.target, m.progress + evt.snowDelta);
+            if ((m.id === 'm_snow' || m.id === 'm_snow_deep') && volGain > 0) {
+              nextProgress = Math.min(m.target, m.progress + volGain);
             } else if (m.id === 'm_combo' && evt.combo) {
               nextProgress = Math.min(m.target, Math.max(m.progress, evt.combo));
-            } else if (m.id === 'm_cottage' && evt.cottageLit) {
+            } else if ((m.id === 'm_cottage' || m.id === 'm_cottage_warm') && evt.cottageLit) {
               nextProgress = Math.min(m.target, m.progress + 1);
             } else if (m.id === 'm_gift' && evt.giftOpened) {
               nextProgress = Math.min(m.target, m.progress + 1);
@@ -845,6 +922,12 @@ export default function App() {
           qualifiesChallenge && progressRef.current.dailyChallengeDoneDate !== todayKey
             ? dailyChallenge.rewardFlakes
             : 0;
+        const dailyPuzzle = getDailyPuzzleForDate(todayKey);
+        const qualifiesPuzzle = summary.seed === dailyPuzzle.seed;
+        const puzzleBonus =
+          qualifiesPuzzle && progressRef.current.dailyPuzzleDoneDate !== todayKey
+            ? dailyPuzzle.bonusFlakes
+            : 0;
         const tomorrowKey = getLocalDateKey(new Date(Date.now() + 86400000));
         const nextCompletedCount = progressRef.current.levelsCompleted + 1;
 
@@ -871,14 +954,37 @@ export default function App() {
         }
 
         commitProgress((prev) => {
+          const isSameDay = prev.dailyScoreDate === todayKey;
+          const nextDailyTotal = (isSameDay ? prev.dailyScoreTotal : 0) + Math.max(0, Math.floor(summary.score));
+          const nextDailyBestRun = Math.max(
+            isSameDay ? prev.dailyBestRunScore : 0,
+            Math.max(0, Math.floor(summary.score))
+          );
+          const nextDailyRuns = (isSameDay ? prev.dailyRunsToday : 0) + 1;
+          const nextDailyCombo = Math.max(
+            isSameDay ? prev.dailyBestCombo : 1,
+            Math.max(1, Math.floor(summary.maxCombo))
+          );
+          const earnedStars =
+            summary.maxCombo >= 8 || summary.score >= 4000
+              ? 3
+              : summary.maxCombo >= 5
+              ? 2
+              : 1;
+          const prevStars = prev.levelStars?.[summary.seed] ?? 0;
+          const nextLevelStars =
+            earnedStars > prevStars
+              ? { ...prev.levelStars, [summary.seed]: earnedStars }
+              : prev.levelStars;
           const updated: PlayerProgress = {
             ...prev,
             levelsCompleted: prev.levelsCompleted + 1,
             highScore: Math.max(prev.highScore, summary.score),
             highestCombo: Math.max(prev.highestCombo, summary.maxCombo),
-            snowflakes: prev.snowflakes + 50 + dailyBonus + challengeBonus,
+            snowflakes: prev.snowflakes + 50 + dailyBonus + challengeBonus + puzzleBonus,
             dailyWeatherBonusDate: qualifiesDailyBonus ? todayKey : prev.dailyWeatherBonusDate,
             dailyChallengeDoneDate: qualifiesChallenge ? todayKey : prev.dailyChallengeDoneDate,
+            dailyPuzzleDoneDate: qualifiesPuzzle ? todayKey : prev.dailyPuzzleDoneDate,
             tempCosmeticReward: qualifiesChallenge
               ? dailyChallenge.tempCosmetic
               : prev.tempCosmeticReward,
@@ -886,11 +992,18 @@ export default function App() {
               ? tomorrowKey
               : prev.tempCosmeticExpiresDate,
             unlockedSeeds: Array.from(new Set([...prev.unlockedSeeds, summary.seed])).slice(0, 24),
+            levelStars: nextLevelStars,
+            dailyScoreDate: todayKey,
+            dailyScoreTotal: nextDailyTotal,
+            dailyBestRunScore: nextDailyBestRun,
+            dailyRunsToday: nextDailyRuns,
+            dailyBestCombo: nextDailyCombo,
           };
           if (userRef.current && navigator.onLine) {
             void saveCloudProgress(userRef.current.uid, updated)
               .then(() => saveCloudRun(userRef.current!.uid, entry))
               .then(() => syncLeaderboardEntry(userRef.current!.uid, updated))
+              .then(() => syncDailyLeaderboardEntry(userRef.current!.uid, updated, todayKey))
               .catch(() => {});
           }
           return updated;
@@ -917,14 +1030,12 @@ export default function App() {
 
         void flushGlobalEventSnow();
         setLastRunTimeline(summary.clearedTimeline ?? []);
-        setPostcardUrl(engine.capturePostcardDataUrl());
         setScreen('victory');
       },
       onTogglePause: () => {
         setScreen((prev) => {
           if (prev === 'playing') {
             engine.setMode('paused');
-            setPostcardUrl(engine.capturePostcardDataUrl());
             return 'paused';
           }
           if (prev === 'paused') {
@@ -969,7 +1080,11 @@ export default function App() {
       if (e.code === 'KeyH') {
         setHudHidden((prev) => {
           const next = !prev;
-          setDockHidden(next);
+          if (screenRef.current !== 'playing') {
+            setDockHidden(next);
+          } else {
+            setDockHidden(true);
+          }
           return next;
         });
       }
@@ -995,7 +1110,7 @@ export default function App() {
     cozyAudio.playUiClick();
     syncAudioFromProgress(progressRef.current);
     setActiveTab('none');
-    setHudHidden(true);
+    setHudHidden(false);
     setDockHidden(true);
     setScreen('playing');
     engineRef.current?.setMode('playing');
@@ -1012,7 +1127,7 @@ export default function App() {
       }));
       const ghost = ghostsRef.current[seed] ?? null;
       setActiveTab('none');
-      setHudHidden(true);
+      setHudHidden(false);
       setDockHidden(true);
       engineRef.current?.startChallenge(null);
       engineRef.current?.loadSeed(seed, ghost);
@@ -1027,7 +1142,7 @@ export default function App() {
       cozyAudio.unlock();
       cozyAudio.playUiClick();
       setActiveTab('none');
-      setHudHidden(true);
+      setHudHidden(false);
       setDockHidden(true);
       commitProgress((p) => ({
         ...p,
@@ -1043,17 +1158,48 @@ export default function App() {
     [commitProgress]
   );
 
+  const handleStartDailyPuzzle = useCallback(
+    (puzzle: DailyPuzzleDef) => {
+      cozyAudio.unlock();
+      cozyAudio.playUiClick();
+      setActiveTab('none');
+      setHudHidden(false);
+      setDockHidden(true);
+      commitProgress((p) => ({
+        ...p,
+        worldTheme: puzzle.recommendedTheme,
+        unlockedSeeds: Array.from(new Set([...p.unlockedSeeds, puzzle.seed])).slice(0, 24),
+      }));
+      const ghost = ghostsRef.current[puzzle.seed] ?? null;
+      engineRef.current?.startChallenge(null);
+      engineRef.current?.loadSeed(puzzle.seed, ghost);
+      engineRef.current?.setMode('playing');
+      setScreen('playing');
+    },
+    [commitProgress]
+  );
+
   const handlePauseToggle = useCallback(() => {
     cozyAudio.unlock();
     cozyAudio.playUiClick();
     if (screenRef.current === 'playing') {
       engineRef.current?.setMode('paused');
-      setPostcardUrl(engineRef.current?.capturePostcardDataUrl() ?? null);
       setScreen('paused');
     } else if (screenRef.current === 'paused') {
       engineRef.current?.setMode('playing');
       setScreen('playing');
     }
+  }, []);
+
+  const handleReturnToTitle = useCallback(() => {
+    cozyAudio.unlock();
+    cozyAudio.playUiClick();
+    setActiveTab('none');
+    setHudHidden(true);
+    setDockHidden(true);
+    engineRef.current?.setBoostHeld(false);
+    engineRef.current?.setMode('title');
+    setScreen('title');
   }, []);
 
   const handleNextNeighborhood = useCallback(() => {
@@ -1062,7 +1208,7 @@ export default function App() {
     recordUnlockedSeed(nextSeed);
     const ghost = ghostsRef.current[nextSeed] ?? null;
     setActiveTab('none');
-    setHudHidden(true);
+    setHudHidden(false);
     setDockHidden(true);
     engineRef.current?.startChallenge(null);
     engineRef.current?.loadSeed(nextSeed, ghost);
@@ -1078,7 +1224,7 @@ export default function App() {
       recordUnlockedSeed(targetSeed);
       const ghost = ghostsRef.current[targetSeed] ?? null;
       setActiveTab('none');
-      setHudHidden(true);
+      setHudHidden(false);
       setDockHidden(true);
       engineRef.current?.startChallenge(null);
       engineRef.current?.loadSeed(targetSeed, ghost);
@@ -1210,7 +1356,7 @@ export default function App() {
       cozyAudio.unlock();
       cozyAudio.playUiClick();
       setActiveTab('none');
-      setHudHidden(true);
+      setHudHidden(false);
       setDockHidden(true);
       recordUnlockedSeed(seed);
       const ghost = ghostsRef.current[seed] ?? null;
@@ -1251,18 +1397,67 @@ export default function App() {
         ...prev,
         snowflakes: prev.snowflakes + found.reward,
       }));
-      triggerCelebrationBurst(`+${found.reward} ❄️ Mission Cleared!`);
+      triggerCelebrationBurst(`+${found.reward} ❄️ Quest Cleared!`);
     },
     [commitProgress, missions, triggerCelebrationBurst, updateMissions]
   );
 
+  const handleClaimQuestMasterBonus = useCallback(() => {
+    const todayKey = getLocalDateKey();
+    if (progressRef.current.dailyQuestBonusDate === todayKey) return;
+    if (missions.length === 0 || !missions.every((m) => m.claimed)) return;
+    cozyAudio.unlock();
+    cozyAudio.playGiftOpen();
+    hapticManager.trigger('missionClaim', progressRef.current.hapticsEnabled);
+    commitProgress((prev) => ({
+      ...prev,
+      snowflakes: prev.snowflakes + DAILY_QUEST_MASTER_REWARD,
+      dailyQuestBonusDate: todayKey,
+    }));
+    triggerCelebrationBurst(`+${DAILY_QUEST_MASTER_REWARD} ❄️ Master Chest!`);
+  }, [commitProgress, missions, triggerCelebrationBurst]);
+
+  const handleClaimAcademyBonus = useCallback(() => {
+    if (progressRef.current.academyQuizDone) return;
+    cozyAudio.unlock();
+    cozyAudio.playGiftOpen();
+    hapticManager.trigger('missionClaim', progressRef.current.hapticsEnabled);
+    commitProgress((prev) => ({
+      ...prev,
+      snowflakes: prev.snowflakes + 100,
+      academyQuizDone: true,
+    }));
+    triggerCelebrationBurst('+100 ❄️ Plow Academy Graduate!');
+  }, [commitProgress, triggerCelebrationBurst]);
+
+  const handleClaimAcademyMathBonus = useCallback(() => {
+    const todayKey = getLocalDateKey();
+    if (progressRef.current.academyMathSolvedDate === todayKey) return;
+    cozyAudio.unlock();
+    cozyAudio.playGiftOpen();
+    hapticManager.trigger('missionClaim', progressRef.current.hapticsEnabled);
+    commitProgress((prev) => ({
+      ...prev,
+      snowflakes: prev.snowflakes + 60,
+      academyMathSolvedDate: todayKey,
+    }));
+    triggerCelebrationBurst('+60 ❄️ Snow-Lane Math Star!');
+  }, [commitProgress, triggerCelebrationBurst]);
+
   const handleSpinWheel = useCallback(
     (prize: WheelPrize) => {
       const todayKey = getLocalDateKey();
+      const yesterdayKey = getPreviousDateKey(todayKey);
       if (progressRef.current.lastWheelSpinDate === todayKey) return;
       cozyAudio.playGiftOpen();
       hapticManager.trigger('wheelSpin', progressRef.current.hapticsEnabled);
       commitProgress((prev) => {
+        const nextSpinStreak =
+          prev.lastSpinDate === todayKey
+            ? prev.spinStreakDays
+            : prev.lastSpinDate === yesterdayKey
+            ? Math.min(3650, (prev.spinStreakDays || 0) + 1)
+            : 1;
         const nextVariants =
           prize.type === 'variant' && prize.variant
             ? Array.from(new Set([...prev.unlockedVariants, prize.variant]))
@@ -1271,6 +1466,8 @@ export default function App() {
           ...prev,
           snowflakes: prev.snowflakes + prize.flakes,
           lastWheelSpinDate: todayKey,
+          lastSpinDate: todayKey,
+          spinStreakDays: nextSpinStreak,
           unlockedVariants: nextVariants,
           activeVariant:
             prize.type === 'variant' && prize.variant ? prize.variant : prev.activeVariant,
@@ -1279,34 +1476,6 @@ export default function App() {
     },
     [commitProgress]
   );
-
-  const handleOpenPhotoMode = useCallback(() => {
-    cozyAudio.playUiClick();
-    setReturnToScreenAfterTool(screenRef.current === 'victory' ? 'victory' : 'paused');
-    engineRef.current?.enterPhotoMode();
-    setScreen('photo');
-  }, []);
-
-  const handleOpenReplayEditor = useCallback(() => {
-    cozyAudio.playUiClick();
-    const liveFrames = engineRef.current?.getRecordedFrames() ?? [];
-    const savedGhost = ghostsRef.current[hud.seed] ?? null;
-    const chosen: GhostRecording | null =
-      savedGhost && savedGhost.frames.length >= 2
-        ? savedGhost
-        : liveFrames.length >= 2
-        ? {
-            seed: hud.seed,
-            score: hud.runScore,
-            durationSec: Math.max(2, hud.elapsedSec),
-            frames: liveFrames,
-          }
-        : null;
-    if (!chosen) return;
-    setReturnToScreenAfterTool(screenRef.current === 'victory' ? 'victory' : 'paused');
-    setReplayGhost(chosen);
-    setScreen('replay');
-  }, [hud.elapsedSec, hud.runScore, hud.seed]);
 
   const handleShare = useCallback(async () => {
     cozyAudio.playUiClick();
@@ -1335,54 +1504,6 @@ export default function App() {
       // Ignore
     }
   }, [hud]);
-
-  const handleDownloadPostcard = useCallback(() => {
-    cozyAudio.playUiClick();
-    const rawUrl = postcardUrl || engineRef.current?.capturePostcardDataUrl();
-    if (!rawUrl) return;
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = 920;
-      c.height = 680;
-      const ctx = c.getContext('2d')!;
-      ctx.fillStyle = '#fffdf8';
-      ctx.fillRect(0, 0, c.width, c.height);
-
-      ctx.strokeStyle = '#e4d5c3';
-      ctx.lineWidth = 10;
-      ctx.strokeRect(14, 14, c.width - 28, c.height - 28);
-
-      ctx.drawImage(img, 36, 36, c.width - 72, 490);
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(36, 36, c.width - 72, 490);
-
-      const rank = getPlayerRank(progressRef.current.levelsCompleted, progressRef.current.highScore);
-      ctx.fillStyle = '#1e293b';
-      ctx.font = 'bold 34px Fredoka, sans-serif';
-      ctx.fillText(`❄️ ${hud.neighborhoodName}`, 42, 580);
-
-      ctx.fillStyle = '#64748b';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.fillText(
-        `${rank.badge} ${rank.title} · Seed ${hud.seed} · Combo x${hud.combo}`,
-        42,
-        620
-      );
-
-      ctx.fillStyle = '#e96a60';
-      ctx.font = 'bold 36px monospace';
-      ctx.textAlign = 'right';
-      ctx.fillText(`${hud.runScore.toLocaleString()} PTS`, c.width - 42, 595);
-
-      const link = document.createElement('a');
-      link.download = `snowdrift-${hud.seed}.png`;
-      link.href = c.toDataURL('image/png');
-      link.click();
-    };
-    img.src = rawUrl;
-  }, [hud, postcardUrl]);
 
   const handleExportJson = useCallback(() => {
     const payload = {
@@ -1520,6 +1641,7 @@ export default function App() {
         <TitleOverlay
           t={t}
           progress={progress}
+          missions={missions}
           streakJustClaimed={streakJustClaimed}
           liveWeather={liveWeather}
           onClaimStreak={handleClaimDailyStreak}
@@ -1530,6 +1652,15 @@ export default function App() {
             commitProgress((p) => ({ ...p, worldTheme }));
           }}
           onStartChallenge={handleStartDailyChallenge}
+          onStartPuzzle={handleStartDailyPuzzle}
+          onClaimAcademyBonus={handleClaimAcademyBonus}
+          onClaimAcademyMathBonus={handleClaimAcademyMathBonus}
+          onOpenSettings={() => {
+            cozyAudio.unlock();
+            cozyAudio.playUiClick();
+            resumeAfterSettingsRef.current = false;
+            setSettingsOpen(true);
+          }}
           onToggleDark={() => commitProgress((p) => ({ ...p, darkMode: !p.darkMode }))}
           onToggleMusic={() => {
             cozyAudio.unlock();
@@ -1539,6 +1670,7 @@ export default function App() {
           onChangeWeather={(weatherMode: WeatherMode) =>
             commitProgress((p) => ({ ...p, weatherMode }))
           }
+          onUpdateProgress={(patch) => commitProgress((p) => ({ ...p, ...patch }))}
         />
       )}
 
@@ -1555,14 +1687,33 @@ export default function App() {
           onToggleHudHidden={() => {
             setHudHidden((prev) => {
               const next = !prev;
-              setDockHidden(next);
+              if (screenRef.current !== 'playing') {
+                setDockHidden(next);
+              } else {
+                setDockHidden(true);
+              }
               return next;
             });
           }}
           onPause={handlePauseToggle}
+          onOpenSettings={() => {
+            cozyAudio.unlock();
+            cozyAudio.playUiClick();
+            if (screenRef.current === 'playing') {
+              resumeAfterSettingsRef.current = true;
+              engineRef.current?.setMode('paused');
+            } else {
+              resumeAfterSettingsRef.current = false;
+            }
+            setSettingsOpen(true);
+          }}
           onBoost={() => {
             cozyAudio.unlock();
             engineRef.current?.triggerBoost();
+          }}
+          onBoostHoldChange={(held) => {
+            if (held) cozyAudio.unlock();
+            engineRef.current?.setBoostHeld(held);
           }}
           onJoystickMove={(nx, ny) => engineRef.current?.setTouchJoystick(nx, ny)}
           onZoom={(d) => engineRef.current?.adjustZoom(d)}
@@ -1588,169 +1739,176 @@ export default function App() {
             hapticManager.trigger('heavyToggle', progressRef.current.hapticsEnabled);
             commitProgress((p) => ({ ...p, heavyBlizzardMode: !p.heavyBlizzardMode }));
           }}
+          onToggleAutoSteer={() => {
+            cozyAudio.unlock();
+            cozyAudio.playUiClick();
+            commitProgress((p) => ({ ...p, autoSteerAssist: !p.autoSteerAssist }));
+          }}
           onDismissTutorial={() =>
             commitProgress((p) => ({ ...p, tutorialCompleted: true }))
           }
         />
       )}
 
-      {/* Tier z-20: Collapsible Bottom Dock & Modal Windows */}
-      {isHudVisible && (!hudHidden || screen !== 'playing') && (
-        <BottomDock
-          t={t}
-          progress={progress}
-          currentSeed={effectiveHud.seed}
-          weatherPhase={effectiveHud.weather.phase}
-          missions={missions}
-          globalEvent={globalEvent}
-          activeTab={activeTab}
-          dockHidden={dockHidden}
-          user={user}
-          isOnline={isOnline}
-          syncing={syncing}
-          leaderboard={leaderboard}
-          runHistory={runHistory}
-          liveWeather={liveWeather}
-          weatherLoading={weatherLoading}
-          windSpeedKmh={effectiveHud.windSpeedKmh}
-          comboDecayRatePerSec={effectiveHud.comboDecayRatePerSec}
-          onSetTab={(tab) => {
-            cozyAudio.unlock();
-            cozyAudio.playUiClick();
-            setActiveTab(tab);
-          }}
-          onToggleDockHidden={() => setDockHidden((h) => !h)}
-          onBuyUpgrade={handleBuyUpgrade}
-          onBuyOrEquipSnowman={handleBuyOrEquipSnowman}
-          onBuyOrEquipPet={handleBuyOrEquipPet}
-          onClaimFestivalReward={handleClaimFestivalReward}
-          onPlayFestivalSeed={handlePlayFestivalSeed}
-          onStartDailyChallenge={handleStartDailyChallenge}
-          onOpenRewardedAd={(kind) => {
-            cozyAudio.unlock();
-            cozyAudio.playUiClick();
-            setRewardedAdOpen(kind);
-          }}
-          onClaimMission={handleClaimMission}
-          onSelectColor={(truckColor: TruckColor) => {
-            cozyAudio.playUiClick();
-            commitProgress((p) => ({ ...p, truckColor }));
-          }}
-          onSpinWheel={handleSpinWheel}
-          onRefreshLiveWeather={() => void fetchLiveWeather()}
-          onUpdateProgress={(patch) => commitProgress((p) => ({ ...p, ...patch }))}
-          onGoogleSignIn={() => {
-            cozyAudio.unlock();
-            void signInWithGoogle().catch(() => {});
-          }}
-          onGoogleSignOut={() => void signOutUser().catch(() => {})}
-          onManualSync={() => {
-            if (user) void performCloudSync(user.uid, progressRef.current);
-          }}
-          onExportJson={handleExportJson}
-          onImportJson={handleImportJson}
-          onReplaySeed={(seed) => {
-            setActiveTab('none');
-            handleReplaySeed(seed);
-          }}
-          onSelectTrail={handleSelectOrBuyTrail}
-          onUpdateSoundscape={(soundscape) => {
-            commitProgress((p) => ({ ...p, soundscape }));
-          }}
-          onCaptureAvatar={(avatarDataUrl) => {
-            cozyAudio.playUiClick();
-            commitProgress((p) => ({ ...p, avatarDataUrl }));
-          }}
-          onRequestNotifications={handleRequestNotifications}
-        />
+      {/* Tier z-20: Collapsible Bottom Dock & Modal Windows (only shown on Pause/Victory, never during active driving) */}
+      {isHudVisible && screen !== 'playing' && (
+        <Suspense fallback={null}>
+          <LazyBottomDock
+            t={t}
+            progress={progress}
+            currentSeed={effectiveHud.seed}
+            weatherPhase={effectiveHud.weather.phase}
+            missions={missions}
+            globalEvent={globalEvent}
+            activeTab={activeTab}
+            dockHidden={dockHidden}
+            user={user}
+            isOnline={isOnline}
+            syncing={syncing}
+            leaderboard={leaderboard}
+            dailyLeaderboard={dailyLeaderboard}
+            runHistory={runHistory}
+            liveWeather={liveWeather}
+            weatherLoading={weatherLoading}
+            windSpeedKmh={effectiveHud.windSpeedKmh}
+            comboDecayRatePerSec={effectiveHud.comboDecayRatePerSec}
+            onSetTab={(tab) => {
+              cozyAudio.unlock();
+              cozyAudio.playUiClick();
+              if (tab === 'settings') {
+                resumeAfterSettingsRef.current = screenRef.current === 'playing';
+                if (screenRef.current === 'playing') {
+                  engineRef.current?.setMode('paused');
+                }
+                setSettingsOpen(true);
+                return;
+              }
+              setActiveTab(tab);
+            }}
+            onOpenSettings={() => {
+              cozyAudio.unlock();
+              cozyAudio.playUiClick();
+              resumeAfterSettingsRef.current = screenRef.current === 'playing';
+              if (screenRef.current === 'playing') {
+                engineRef.current?.setMode('paused');
+              }
+              setSettingsOpen(true);
+            }}
+            onToggleDockHidden={() => setDockHidden((h) => !h)}
+            onBuyUpgrade={handleBuyUpgrade}
+            onBuyOrEquipSnowman={handleBuyOrEquipSnowman}
+            onBuyOrEquipPet={handleBuyOrEquipPet}
+            onClaimFestivalReward={handleClaimFestivalReward}
+            onPlayFestivalSeed={handlePlayFestivalSeed}
+            onStartDailyChallenge={handleStartDailyChallenge}
+            onStartDailyPuzzle={handleStartDailyPuzzle}
+            onOpenRewardedAd={(kind) => {
+              cozyAudio.unlock();
+              cozyAudio.playUiClick();
+              setRewardedAdOpen(kind);
+            }}
+            onClaimMission={handleClaimMission}
+            onClaimQuestMasterBonus={handleClaimQuestMasterBonus}
+            onClaimAcademyBonus={handleClaimAcademyBonus}
+            onClaimAcademyMathBonus={handleClaimAcademyMathBonus}
+            onSelectColor={(truckColor: TruckColor) => {
+              cozyAudio.playUiClick();
+              commitProgress((p) => ({ ...p, truckColor }));
+            }}
+            onSpinWheel={handleSpinWheel}
+            onRefreshLiveWeather={() => void fetchLiveWeather()}
+            onUpdateProgress={(patch) => commitProgress((p) => ({ ...p, ...patch }))}
+            onGoogleSignIn={() => {
+              cozyAudio.unlock();
+              void signInWithGoogle().catch(() => {});
+            }}
+            onGoogleSignOut={() => void signOutUser().catch(() => {})}
+            onManualSync={() => {
+              if (user) void performCloudSync(user.uid, progressRef.current);
+            }}
+            onExportJson={handleExportJson}
+            onImportJson={handleImportJson}
+            onReplaySeed={(seed) => {
+              setActiveTab('none');
+              handleReplaySeed(seed);
+            }}
+            onSelectTrail={handleSelectOrBuyTrail}
+            onUpdateSoundscape={(soundscape) => {
+              commitProgress((p) => ({ ...p, soundscape }));
+            }}
+            onCaptureAvatar={(avatarDataUrl) => {
+              cozyAudio.playUiClick();
+              commitProgress((p) => ({ ...p, avatarDataUrl }));
+            }}
+            onRequestNotifications={handleRequestNotifications}
+          />
+        </Suspense>
       )}
 
       {(screen === 'paused' || screen === 'victory') && (
-        <PauseVictoryModal
-          mode={screen}
-          t={t}
-          progress={progress}
-          hud={effectiveHud}
-          postcardUrl={postcardUrl}
-          copiedToast={copiedToast}
-          hasReplayGhost={Boolean(
-            (ghostsRef.current[hud.seed] && ghostsRef.current[hud.seed].frames.length >= 2) ||
-              (engineRef.current && engineRef.current.getRecordedFrames().length >= 2)
-          )}
-          clearedTimeline={lastRunTimeline}
-          onResume={handlePauseToggle}
-          onNextNeighborhood={handleNextNeighborhood}
-          onReplaySeed={() => handleReplaySeed()}
-          onFastTravelSeed={(seed) => {
-            if (effectiveHud.runScore >= 500) {
-              handleReplaySeed(seed);
+        <Suspense fallback={null}>
+          <LazyPauseVictoryModal
+            mode={screen}
+            t={t}
+            progress={progress}
+            hud={effectiveHud}
+            copiedToast={copiedToast}
+            clearedTimeline={lastRunTimeline}
+            onResume={handlePauseToggle}
+            onMainMenu={handleReturnToTitle}
+            onNextNeighborhood={handleNextNeighborhood}
+            onReplaySeed={() => handleReplaySeed()}
+            onFastTravelSeed={(seed) => {
+              if (effectiveHud.runScore >= 500) {
+                handleReplaySeed(seed);
+              }
+            }}
+            onShare={handleShare}
+            onOpenSettings={() => {
+              cozyAudio.unlock();
+              cozyAudio.playUiClick();
+              resumeAfterSettingsRef.current = false;
+              setSettingsOpen(true);
+            }}
+            onWatchRewardedAd={(kind) => setRewardedAdOpen(kind)}
+          />
+        </Suspense>
+      )}
+
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <LazySettingsModal
+            t={t}
+            progress={progress}
+            user={user}
+            onClose={() => {
+              cozyAudio.playUiClick();
+              setSettingsOpen(false);
+              if (resumeAfterSettingsRef.current && screenRef.current === 'playing') {
+                engineRef.current?.setMode('playing');
+              }
+              resumeAfterSettingsRef.current = false;
+            }}
+            onUpdateProgress={(patch) => commitProgress((p) => ({ ...p, ...patch }))}
+            onUpdateSoundscape={(soundscape) =>
+              commitProgress((p) => ({ ...p, soundscape }))
             }
-          }}
-          onShare={handleShare}
-          onDownloadPostcard={handleDownloadPostcard}
-          onOpenPhotoMode={handleOpenPhotoMode}
-          onOpenReplayEditor={handleOpenReplayEditor}
-        />
+            onRequestNotifications={handleRequestNotifications}
+            onGoogleSignIn={() => {
+              cozyAudio.unlock();
+              void signInWithGoogle().catch(() => {});
+            }}
+            onGoogleSignOut={() => void signOutUser().catch(() => {})}
+            onCaptureAvatar={(avatarDataUrl) => {
+              cozyAudio.playUiClick();
+              commitProgress((p) => ({ ...p, avatarDataUrl }));
+            }}
+          />
+        </Suspense>
       )}
 
-      {screen === 'photo' && (
-        <PhotoModeOverlay
-          t={t}
-          isDark={progress.darkMode}
-          photoFilter={photoFilter}
-          onChangeFilter={(filter) => {
-            setPhotoFilter(filter);
-            engineRef.current?.setPhotoFilter(filter);
-          }}
-          onPan={(dx, dz) => engineRef.current?.panPhotoCamera(dx, dz)}
-          onOrbit={(dYaw, dPitch) => engineRef.current?.orbitPhotoCamera(dYaw, dPitch)}
-          onZoom={(delta) => engineRef.current?.adjustZoom(delta)}
-          onReset={() => engineRef.current?.resetPhotoCamera()}
-          onSnapPhoto={() => {
-            const snap = engineRef.current?.capturePostcardDataUrl();
-            if (snap) {
-              const a = document.createElement('a');
-              a.href = snap;
-              a.download = `snowdrift-photo-${hud.seed}.png`;
-              a.click();
-            }
-          }}
-          onExit={() => {
-            setPhotoFilter('none');
-            engineRef.current?.setPhotoFilter('none');
-            engineRef.current?.setMode(returnToScreenAfterTool);
-            setScreen(returnToScreenAfterTool);
-          }}
-        />
-      )}
-
-      {screen === 'replay' && replayGhost && (
-        <ReplayEditorModal
-          t={t}
-          isDark={progress.darkMode}
-          ghost={replayGhost}
-          onStartPlayback={(startSec, endSec, speed) =>
-            engineRef.current?.startReplayPlayback(replayGhost.frames, startSec, endSec, speed)
-          }
-          onUpdatePlayback={(startSec, endSec, speed, playing) =>
-            engineRef.current?.setReplayRange(startSec, endSec, speed, playing)
-          }
-          onSeek={(tSec) => engineRef.current?.seekReplayTime(tSec)}
-          onStartCaptureStream={(fps) => {
-            if (!engineRef.current) throw new Error('Engine unavailable');
-            return engineRef.current.startClipCaptureStream(fps);
-          }}
-          onSnapFrame={() => engineRef.current?.capturePostcardDataUrl()}
-          onClose={() => {
-            engineRef.current?.stopReplayPlayback();
-            engineRef.current?.setMode(returnToScreenAfterTool);
-            setScreen(returnToScreenAfterTool);
-          }}
-        />
-      )}
-
-      {/* Non-blocking Corner Offline Crew Bonus Pill (hidden at initial start/boot so view stays clear) */}
-      {offlineReward && (!hudHidden || screen === 'paused' || screen === 'victory') && (
+      {/* Non-blocking Corner Offline Crew Bonus Pill (hidden during active play) */}
+      {offlineReward && screen !== 'playing' && (!hudHidden || screen === 'paused' || screen === 'victory') && (
         <div className="fixed top-14 right-3 z-30 pointer-events-auto max-w-[260px]">
           <div
             className={`px-3 py-2 rounded-2xl border-2 border-b-4 shadow-xl flex items-center gap-2 text-xs font-bold ${
@@ -1789,25 +1947,29 @@ export default function App() {
         </div>
       )}
 
-      {/* Tier z-30: Celebrations & Non-Blocking Toast Notifications */}
-      <CelebrationParticles burstKey={celebrationBurst.key} label={celebrationBurst.label} />
-      <HolidayFireworksOverlay
-        triggerKey={fireworksEvent.key}
-        festivalName={fireworksEvent.festivalName}
-      />
+      {/* Tier z-30: Celebrations & Non-Blocking Toast Notifications (suppressed during active play for zero mid-screen text) */}
+      {screen !== 'playing' && (
+        <>
+          <CelebrationParticles burstKey={celebrationBurst.key} label={celebrationBurst.label} />
+          <HolidayFireworksOverlay
+            triggerKey={fireworksEvent.key}
+            festivalName={fireworksEvent.festivalName}
+          />
+        </>
+      )}
       <AchievementToast
-        toast={achievementToast}
+        toast={screen === 'playing' ? null : achievementToast}
         isDark={progress.darkMode}
         onDismiss={() => setAchievementToast(null)}
       />
       <WeatherAlertToast
         liveWeather={liveWeather}
         isDark={progress.darkMode}
-        suppressed={screen === 'title' || hudHidden}
+        suppressed={screen === 'title' || screen === 'playing' || hudHidden}
       />
 
-      {/* Subtle Combo Reset 'Oops!' Perimeter Notification (Corner-anchored) */}
-      {comboResetOops !== null && !hudHidden && (
+      {/* Subtle Combo Reset 'Oops!' Perimeter Notification (never shown during active play) */}
+      {comboResetOops !== null && !hudHidden && screen !== 'playing' && (
         <div className="fixed top-14 left-2 sm:left-3 z-30 pointer-events-none">
           <div
             className={`px-3 py-1 rounded-xl border text-[11px] font-bold shadow-lg flex items-center gap-1.5 ${
@@ -1823,7 +1985,7 @@ export default function App() {
         </div>
       )}
 
-      {dailyToast && (
+      {dailyToast && screen !== 'playing' && (
         <div className="fixed top-2 right-2 z-30 pointer-events-none max-w-[85vw]">
           <div
             className={`pointer-events-auto px-3.5 py-2 rounded-2xl border-2 border-b-4 flex items-center gap-2 text-xs font-bold shadow-xl ${

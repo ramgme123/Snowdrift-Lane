@@ -82,26 +82,26 @@ export const CelebrationParticles: React.FC<CelebrationParticlesProps> = ({
   return (
     <div
       key={burstKey}
-      className="fixed inset-0 z-30 pointer-events-none flex items-start justify-center pt-2 overflow-hidden"
+      className="fixed inset-0 z-30 pointer-events-none flex items-start justify-end pr-3 pt-12 overflow-hidden"
     >
-      {Array.from({ length: 22 }).map((_, i) => {
-        const angle = (i / 22) * Math.PI * 2;
-        const dist = 90 + (i % 4) * 35;
-        const dx = Math.cos(angle) * dist;
-        const dy = Math.sin(angle) * dist;
+      {Array.from({ length: 16 }).map((_, i) => {
+        const angle = (i / 16) * Math.PI * 2;
+        const dist = 40 + (i % 4) * 14;
+        const dx = Math.cos(angle) * dist - 28;
+        const dy = Math.sin(angle) * dist + 14;
         return (
           <motion.div
             key={i}
-            initial={{ opacity: 1, x: 0, y: 12, scale: 0.4, rotate: 0 }}
+            initial={{ opacity: 1, x: -28, y: 12, scale: 0.4, rotate: 0 }}
             animate={{
               opacity: [1, 1, 0],
               x: dx,
-              y: dy + 12,
-              scale: [0.5, 1.25, 0.3],
+              y: dy,
+              scale: [0.5, 1.15, 0.3],
               rotate: i % 2 === 0 ? 180 : -180,
             }}
-            transition={{ duration: 0.95, ease: 'easeOut' }}
-            className="absolute w-3 h-3 rounded-sm shadow"
+            transition={{ duration: 0.9, ease: 'easeOut' }}
+            className="absolute w-2.5 h-2.5 rounded-sm shadow"
             style={{ backgroundColor: PARTICLE_COLORS[i % PARTICLE_COLORS.length] }}
           />
         );
@@ -109,9 +109,9 @@ export const CelebrationParticles: React.FC<CelebrationParticlesProps> = ({
       {label && (
         <motion.div
           initial={{ opacity: 0, scale: 0.7, y: -10 }}
-          animate={{ opacity: [0, 1, 1, 0], scale: [0.8, 1.06, 1], y: 0 }}
+          animate={{ opacity: [0, 1, 1, 0], scale: [0.8, 1.04, 1], y: 0 }}
           transition={{ duration: 1.2 }}
-          className="px-4 py-1.5 rounded-full bg-amber-400 text-amber-950 border-2 border-amber-700 font-display font-bold text-sm shadow-xl"
+          className="px-3 py-1 rounded-full bg-amber-400 text-amber-950 border-2 border-amber-700 font-display font-bold text-xs shadow-xl max-w-[65vw] truncate"
         >
           {label}
         </motion.div>
@@ -131,9 +131,9 @@ export const HolidayFireworksOverlay: React.FC<HolidayFireworksOverlayProps> = (
 }) => {
   if (triggerKey <= 0) return null;
   const bursts = [
-    { cx: '24%', cy: '26%' },
-    { cx: '76%', cy: '22%' },
-    { cx: '50%', cy: '18%' },
+    { cx: '12%', cy: '14%' },
+    { cx: '88%', cy: '14%' },
+    { cx: '86%', cy: '24%' },
   ];
   return (
     <div key={triggerKey} className="fixed inset-0 z-30 pointer-events-none overflow-hidden">
@@ -143,9 +143,9 @@ export const HolidayFireworksOverlay: React.FC<HolidayFireworksOverlayProps> = (
           className="absolute"
           style={{ left: b.cx, top: b.cy }}
         >
-          {Array.from({ length: 14 }).map((_, i) => {
-            const ang = (i / 14) * Math.PI * 2;
-            const r = 68 + (i % 3) * 28;
+          {Array.from({ length: 12 }).map((_, i) => {
+            const ang = (i / 12) * Math.PI * 2;
+            const r = 34 + (i % 3) * 14;
             return (
               <motion.span
                 key={i}
@@ -153,11 +153,11 @@ export const HolidayFireworksOverlay: React.FC<HolidayFireworksOverlayProps> = (
                 animate={{
                   opacity: [0, 1, 1, 0],
                   x: Math.cos(ang) * r,
-                  y: Math.sin(ang) * r + 18,
-                  scale: [0.4, 1.25, 0.2],
+                  y: Math.sin(ang) * r + 10,
+                  scale: [0.4, 1.15, 0.2],
                 }}
-                transition={{ duration: 1.1, delay: bIdx * 0.14, ease: 'easeOut' }}
-                className="absolute w-2.5 h-2.5 rounded-full shadow-md"
+                transition={{ duration: 1.0, delay: bIdx * 0.12, ease: 'easeOut' }}
+                className="absolute w-2 h-2 rounded-full shadow-md"
                 style={{
                   backgroundColor: PARTICLE_COLORS[(i + bIdx * 2) % PARTICLE_COLORS.length],
                 }}
@@ -171,7 +171,7 @@ export const HolidayFireworksOverlay: React.FC<HolidayFireworksOverlayProps> = (
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: [0, 1, 1, 0], y: 0 }}
           transition={{ duration: 1.4 }}
-          className="absolute top-2 right-2 px-3 py-1 rounded-full bg-gradient-to-r from-rose-500 to-amber-500 text-white font-display font-bold text-xs shadow-lg"
+          className="absolute top-2 right-2 px-3 py-1 rounded-full bg-gradient-to-r from-rose-500 to-amber-500 text-white font-display font-bold text-xs shadow-lg max-w-[65vw] truncate"
         >
           🎆 {festivalName}
         </motion.div>

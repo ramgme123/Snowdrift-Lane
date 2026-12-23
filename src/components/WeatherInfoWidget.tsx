@@ -250,6 +250,22 @@ export const DynamicWeatherConditionSvg: React.FC<{
     );
   }
 
+  if (kind === 'morning_fog') {
+    const mistColor = isDark ? '#cbd5e1' : '#64748b';
+    const sunColor = isDark ? '#fde68a' : '#d97706';
+    return (
+      <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+        <circle cx="12" cy="8.5" r="3.4" fill={sunColor} fillOpacity={0.38} stroke={sunColor} strokeWidth="1.8" />
+        <path
+          d="M4 13.5h16M5.5 16.8h13M7 20h10"
+          stroke={mistColor}
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
   // Default: flurry / crisp snow cloud
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
@@ -283,6 +299,7 @@ export const WeatherInfoWidget: React.FC<WeatherInfoWidgetProps> = ({
     flurry: t.weatherFlurry,
     sunset: t.weatherSunset,
     aurora: t.weatherAurora,
+    morning_fog: t.weatherMorningFog,
   };
 
   const windKmh = liveWeather

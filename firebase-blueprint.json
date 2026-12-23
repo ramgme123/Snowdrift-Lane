@@ -68,7 +68,7 @@
         },
         "weatherMode": {
           "type": "string",
-          "enum": ["auto", "morning", "flurry", "sunset", "aurora"],
+          "enum": ["auto", "morning", "flurry", "sunset", "aurora", "morning_fog"],
           "description": "Dynamic weather preference."
         },
         "truckColor": {
@@ -172,7 +172,7 @@
         },
         "worldTheme": {
           "type": "string",
-          "enum": ["winter", "jungle", "desert", "ocean", "sakura"],
+          "enum": ["winter", "jungle", "desert", "ocean", "sakura", "morning_fog"],
           "description": "Active stylized 3D world theme."
         },
         "heavyBlizzardMode": {
@@ -384,6 +384,70 @@
         "updatedAt"
       ]
     },
+    "DailyLeaderboardEntry": {
+      "title": "DailyLeaderboardEntry",
+      "description": "Public daily competitive leaderboard entry keyed by dateKey_userId (zero PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "dailyScore": {
+          "type": "number"
+        },
+        "bestRunScore": {
+          "type": "number"
+        },
+        "runsToday": {
+          "type": "number"
+        },
+        "bestCombo": {
+          "type": "number"
+        },
+        "truckColor": {
+          "type": "string",
+          "enum": ["coral", "mint", "lavender", "butter", "cocoa", "peppermint", "holly", "starlight"]
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "dateKey",
+        "displayName",
+        "dailyScore",
+        "bestRunScore",
+        "runsToday",
+        "bestCombo",
+        "truckColor",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "GlobalEventProgress": {
       "title": "GlobalEventProgress",
       "description": "Shared seasonal community snow-clearing goal state.",
@@ -442,6 +506,12 @@
         "$ref": "#/entities/LeaderboardEntry"
       },
       "description": "Global leaderboard entries indexed by owner UID with public opt-in flag."
+    },
+    "/daily_leaderboard/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/DailyLeaderboardEntry"
+      },
+      "description": "Daily competitive leaderboard entries indexed by YYYY-MM-DD_uid with public opt-in flag."
     },
     "/events/{eventId}": {
       "schema": {

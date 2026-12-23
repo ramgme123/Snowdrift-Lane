@@ -8,7 +8,7 @@ import {
   TruckColor,
 } from '../types/game';
 import { RenMechanicAvatar, ThemeWorldBadge } from './AnimeMascotSprites';
-import { getUpgradeCost, UpgradeField } from './BottomDock';
+import { getUpgradeCost, UpgradeField } from '../utils/upgrades';
 import { SnowTrailPreview } from './SnowTrailPreview';
 
 interface GarageTabProps {

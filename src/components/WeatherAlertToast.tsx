@@ -49,7 +49,7 @@ export const WeatherAlertToast: React.FC<WeatherAlertToastProps> = ({
   if (suppressed) return null;
 
   return (
-    <div className="fixed top-2.5 left-1/2 -translate-x-1/2 z-30 pointer-events-none w-full max-w-sm px-3">
+    <div className="fixed top-14 right-2 sm:right-3 z-30 pointer-events-none w-[min(88vw,290px)]">
       <AnimatePresence>
         {visibleWarning && (
           <motion.div

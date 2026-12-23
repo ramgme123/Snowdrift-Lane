@@ -1,6 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Circle,
   CloudSnow,
   Eye,
   EyeOff,
@@ -8,13 +7,12 @@ import {
   Ghost,
   Home,
   Minus,
-  Moon,
-  Navigation2,
+  Navigation,
   Pause,
   Plus,
+  Settings,
   Sparkles,
-  Sun,
-  Timer,
+  Trophy,
   Volume2,
   VolumeX,
   Wind,
@@ -34,13 +32,7 @@ import {
   WorldTheme,
 } from '../types/game';
 import { ThemeWorldBadge } from './AnimeMascotSprites';
-import { MissionProgressBar } from './MissionProgressBar';
-import { WeatherAlertWidget } from './WeatherAlertWidget';
-import {
-  DynamicWeatherConditionSvg,
-  formatInGameClock,
-  WeatherInfoWidget,
-} from './WeatherInfoWidget';
+import { DynamicWeatherConditionSvg } from './WeatherInfoWidget';
 
 interface GameHUDProps {
   t: Translations;
@@ -53,7 +45,9 @@ interface GameHUDProps {
   liveWeather?: LiveWeatherForecast | null;
   onToggleHudHidden?: () => void;
   onPause: () => void;
+  onOpenSettings?: () => void;
   onBoost: () => void;
+  onBoostHoldChange?: (held: boolean) => void;
   onJoystickMove: (nx: number, ny: number) => void;
   onZoom: (delta: number) => void;
   onToggleDark: () => void;
@@ -63,85 +57,167 @@ interface GameHUDProps {
   onChangeWorldTheme?: (theme: WorldTheme) => void;
   onChangeIntensity: (val: number) => void;
   onToggleHeavyBlizzard: () => void;
+  onToggleAutoSteer?: () => void;
   onDismissTutorial: () => void;
 }
+
+const CornerSnowRadar: React.FC<{ radar: LiveHudState['radarData'] }> = ({ radar }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !radar) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const size = 84;
+    const dpr = 2;
+    const r = size / 2;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+
+    // Subtle polar grid
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(r, r, r - 2, 0, Math.PI * 2);
+    ctx.fillStyle = '#08101f';
+    ctx.fill();
+    ctx.clip();
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(r, r, r * 0.52, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const scale = (r - 8) / Math.max(8, radar.halfExtent);
+    const toPx = (wx: number, wz: number) => ({
+      px: r + (wx - radar.truckX) * scale,
+      py: r + (wz - radar.truckZ) * scale,
+    });
+
+    // Coins (tiny gold dots)
+    ctx.fillStyle = '#fde047';
+    for (const c of radar.coins) {
+      const { px, py } = toPx(c.x, c.z);
+      ctx.beginPath();
+      ctx.arc(px, py, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Power-up crates (cyan dots)
+    for (const cr of radar.crates) {
+      const { px, py } = toPx(cr.x, cr.z);
+      ctx.fillStyle = cr.kind === 'frozen' ? '#67e8f9' : '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Cabins (amber unlit / emerald lit squares)
+    for (const cab of radar.cabins) {
+      const { px, py } = toPx(cab.x, cab.z);
+      ctx.fillStyle = cab.lit ? '#34d399' : '#fbbf24';
+      ctx.fillRect(px - 2.6, py - 2.6, 5.2, 5.2);
+    }
+
+    // Boss snowdrifts (bold rose/gold rings)
+    for (const b of radar.bosses) {
+      const { px, py } = toPx(b.x, b.z);
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.arc(px, py, 4.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+
+    // Player truck center chevron
+    ctx.translate(r, r);
+    ctx.rotate(-radar.truckYaw + Math.PI);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(3.8, 4);
+    ctx.lineTo(0, 2);
+    ctx.lineTo(-3.8, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Rim border & nearest-objective arrow chevron
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(r, r, r - 2, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (radar.nearestArrowAngleDeg !== null && radar.nearestArrowKind) {
+      const rad = (radar.nearestArrowAngleDeg * Math.PI) / 180;
+      const ax = r + Math.sin(rad) * (r - 4);
+      const ay = r + Math.cos(rad) * (r - 4);
+      ctx.fillStyle =
+        radar.nearestArrowKind === 'boss'
+          ? '#f43f5e'
+          : radar.nearestArrowKind === 'cabin'
+          ? '#fbbf24'
+          : radar.nearestArrowKind === 'crate'
+          ? '#22d3ee'
+          : '#e0f2fe';
+      ctx.beginPath();
+      ctx.arc(ax, ay, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }, [radar]);
+
+  if (!radar) return null;
+  return (
+    <canvas
+      ref={canvasRef}
+      width={168}
+      height={168}
+      aria-label="Radar"
+      className="w-[62px] h-[62px] sm:w-[80px] sm:h-[80px] rounded-full shadow-[0_8px_20px_rgba(2,6,23,0.62)] pointer-events-none"
+    />
+  );
+};
 
 export const GameHUD: React.FC<GameHUDProps> = ({
   t,
   hud,
   progress,
-  tutorial,
-  missions = [],
   isPlaying = true,
   hudHidden = false,
   liveWeather,
   onToggleHudHidden,
   onPause,
+  onOpenSettings,
   onBoost,
+  onBoostHoldChange,
   onJoystickMove,
   onZoom,
-  onToggleDark,
   onToggleMusic,
-  onChangeLang,
   onChangeWeather,
   onChangeWorldTheme,
   onChangeIntensity,
   onToggleHeavyBlizzard,
-  onDismissTutorial,
+  onToggleAutoSteer,
 }) => {
   const isDark = progress.darkMode;
   const padRef = useRef<HTMLDivElement | null>(null);
-  const [knob, setKnob] = useState({ x: 0, y: 0, active: false });
+  const knobRef = useRef<HTMLDivElement | null>(null);
+  const padRectRef = useRef<DOMRect | null>(null);
+  const stickActiveRef = useRef(false);
   const [weatherOpen, setWeatherOpen] = useState(false);
 
-  // Subtle pulse/bounce animation + threshold screen-shake + fever entry transition
   const [comboPulse, setComboPulse] = useState(false);
   const [shakeClass, setShakeClass] = useState('');
   const [feverJustEntered, setFeverJustEntered] = useState(false);
-  const [isIdleFaded, setIsIdleFaded] = useState(false);
   const prevComboRef = useRef(hud.combo);
   const prevFeverRef = useRef(hud.feverActive);
-  const lastActivityMsRef = useRef<number>(Date.now());
-
-  const wakeHud = () => {
-    lastActivityMsRef.current = Date.now();
-    setIsIdleFaded(false);
-  };
-
-  useEffect(() => {
-    const onInputWake = () => wakeHud();
-    window.addEventListener('keydown', onInputWake);
-    window.addEventListener('pointerdown', onInputWake);
-    window.addEventListener('touchstart', onInputWake, { passive: true });
-    return () => {
-      window.removeEventListener('keydown', onInputWake);
-      window.removeEventListener('pointerdown', onInputWake);
-      window.removeEventListener('touchstart', onInputWake);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isPlaying) {
-      setIsIdleFaded(false);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      const idleMs = Date.now() - lastActivityMsRef.current;
-      const criticalActive =
-        weatherOpen ||
-        hud.feverActive ||
-        Boolean(hud.weatherWarning) ||
-        hud.deepDriftSlowing ||
-        knob.active;
-      setIsIdleFaded(idleMs > 3000 && !criticalActive);
-    }, 350);
-    return () => clearInterval(timer);
-  }, [isPlaying, weatherOpen, hud.feverActive, hud.weatherWarning, hud.deepDriftSlowing, knob.active]);
 
   useEffect(() => {
     if (!prevFeverRef.current && hud.feverActive) {
       setFeverJustEntered(true);
-      wakeHud();
       const tEntry = window.setTimeout(() => setFeverJustEntered(false), 750);
       prevFeverRef.current = hud.feverActive;
       return () => clearTimeout(tEntry);
@@ -151,17 +227,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
   useEffect(() => {
     const prev = prevComboRef.current;
-    if (hud.combo !== prev) {
-      wakeHud();
-    }
     if (hud.combo > prev) {
       setComboPulse(true);
-      const tPulse = window.setTimeout(() => setComboPulse(false), 380);
+      const tPulse = window.setTimeout(() => setComboPulse(false), 360);
       let tShake: number | undefined;
       if ((prev < 20 && hud.combo >= 20) || (prev < 10 && hud.combo >= 10) || (prev < 5 && hud.combo >= 5)) {
         const cls = hud.combo >= 20 ? 'hud-shake-20' : hud.combo >= 10 ? 'hud-shake-10' : 'hud-shake-5';
         setShakeClass(cls);
-        tShake = window.setTimeout(() => setShakeClass(''), 620);
+        tShake = window.setTimeout(() => setShakeClass(''), 600);
       }
       prevComboRef.current = hud.combo;
       return () => {
@@ -172,14 +245,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     prevComboRef.current = hud.combo;
   }, [hud.combo]);
 
+  // Direct DOM transform update (zero React re-render overhead during thumb drag = ultra-low Android latency!)
   const updateStick = (clientX: number, clientY: number) => {
-    wakeHud();
     const el = padRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
+    const rect = padRectRef.current ?? el.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    const maxR = rect.width / 2 - 12;
+    const maxR = Math.max(12, rect.width / 2 - 12);
     let dx = clientX - cx;
     let dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
@@ -187,76 +260,37 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       dx = (dx / dist) * maxR;
       dy = (dy / dist) * maxR;
     }
-    setKnob({ x: dx, y: dy, active: true });
+    if (knobRef.current) {
+      knobRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    }
     onJoystickMove(dx / maxR, dy / maxR);
   };
 
   const resetStick = () => {
-    setKnob({ x: 0, y: 0, active: false });
+    stickActiveRef.current = false;
+    padRectRef.current = null;
+    if (knobRef.current) {
+      knobRef.current.style.transform = 'translate3d(0px, 0px, 0px)';
+    }
     onJoystickMove(0, 0);
   };
 
-  // Solid dark-slate translucent surfaces with zero backdrop blur for crisp contrast across all 5 themes
   const cardSurface =
-    'bg-slate-900/80 rounded-xl text-white border border-white/20 shadow-xl';
+    'bg-[#08101f] rounded-2xl text-white border-2 border-slate-300/80 shadow-[0_8px_24px_rgba(2,6,23,0.58)]';
 
-  const pillBtn =
-    'bg-slate-900/80 rounded-xl text-white border border-white/20 shadow-md hover:bg-slate-900/95 ui-btn-tactile active:scale-95';
+  const iconBtn =
+    'bg-[#08101f] rounded-xl text-white border-2 border-slate-300/75 shadow-[0_4px_14px_rgba(2,6,23,0.48)] hover:bg-[#13223e] hover:border-sky-300 ui-btn-tactile active:scale-95 flex items-center justify-center cursor-pointer';
 
-  const resolvedToast = hud.toastMessage
-    ? (t[hud.toastMessage as keyof Translations] as string) || hud.toastMessage
-    : null;
-
-  const weatherPhaseLabel: Record<typeof hud.weather.phase, string> = {
-    morning: t.weatherMorning,
-    flurry: t.weatherFlurry,
-    sunset: t.weatherSunset,
-    aurora: t.weatherAurora,
-  };
-
-  const comboTierColor =
+  const comboTierRing =
     hud.combo >= 20
-      ? 'ring-2 ring-cyan-400/90 border-cyan-400'
+      ? 'ring-2 ring-cyan-300 border-cyan-300'
       : hud.combo >= 10
-      ? 'ring-2 ring-rose-400/90 border-rose-400'
+      ? 'ring-2 ring-rose-400 border-rose-400'
       : hud.combo >= 5
-      ? 'ring-2 ring-amber-400/90 border-amber-400'
+      ? 'ring-2 ring-amber-300 border-amber-300'
       : '';
 
   const windNorm = Math.min(1, hud.windSpeedKmh / 80);
-  const windDifficultyPct = Math.round(Math.min(65, (hud.windSpeedKmh / 95) * 100));
-  const skyInfo = formatInGameClock(hud.timeOfDay);
-
-  // Dynamic Visibility Indicator Gauge (0..100%)
-  const visibilityPct = Math.round(
-    Math.max(
-      18,
-      Math.min(
-        100,
-        100 -
-          Math.max(0, hud.weather.snowfallIntensity - 0.5) * 20 -
-          (hud.heavyBlizzardMode ? 22 : 0) -
-          (hud.climateEvent === 'blizzard' ? 18 : hud.climateEvent === 'sunshine' ? -10 : 0)
-      )
-    )
-  );
-  const visibilityColor =
-    visibilityPct >= 70
-      ? { text: 'text-emerald-300', bar: 'bg-emerald-400', label: 'Clear' }
-      : visibilityPct >= 42
-      ? { text: 'text-amber-300', bar: 'bg-amber-400', label: 'Hazy' }
-      : { text: 'text-rose-300', bar: 'bg-rose-500', label: 'Low Vis' };
-
-  const snowDepthCm = Math.max(0, Math.round(hud.localSnowDepthCm ?? 0));
-  const snowDepthPct = Math.min(100, Math.round((snowDepthCm / 65) * 100));
-  const snowDepthTier =
-    snowDepthCm >= 40
-      ? { text: 'text-cyan-300', bar: 'bg-cyan-400', label: 'Deep' }
-      : snowDepthCm >= 22
-      ? { text: 'text-sky-300', bar: 'bg-sky-400', label: 'Med' }
-      : snowDepthCm > 0
-      ? { text: 'text-slate-200', bar: 'bg-slate-300', label: 'Light' }
-      : { text: 'text-slate-400', bar: 'bg-slate-500', label: 'Clear' };
 
   const liveTempC =
     liveWeather?.temperatureC ??
@@ -266,135 +300,138 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       ? -6
       : hud.weather.phase === 'flurry'
       ? -8
+      : hud.weather.phase === 'morning_fog'
+      ? -2
       : -3);
 
-  const userHudOpacity = Math.max(0.35, Math.min(1.0, progress.hudOpacity ?? 0.92));
-  const computedHudOpacity = isPlaying
-    ? isIdleFaded
-      ? Math.max(0.24, Number((userHudOpacity * 0.34).toFixed(2)))
-      : userHudOpacity
-    : 1;
+  const hudOpacity = Math.max(0.7, Math.min(1.0, progress.hudOpacity ?? 1.0));
+  const touchSize = progress.touchControlSize ?? 'md';
+  const joystickSizeCls =
+    progress.kidMode || touchSize === 'lg'
+      ? 'w-24 h-24 sm:w-28 sm:h-28'
+      : touchSize === 'sm'
+      ? 'w-16 h-16 sm:w-20 sm:h-20'
+      : 'w-20 h-20 sm:w-24 sm:h-24';
+  const knobSizeCls =
+    progress.kidMode || touchSize === 'lg'
+      ? 'w-11 h-11 sm:w-12 sm:h-12'
+      : touchSize === 'sm'
+      ? 'w-7 h-7 sm:w-9 sm:h-9'
+      : 'w-9 h-9 sm:w-11 sm:h-11';
+  const boostSizeCls =
+    progress.kidMode || touchSize === 'lg'
+      ? 'w-20 h-20 sm:w-24 sm:h-24 text-sm'
+      : touchSize === 'sm'
+      ? 'w-14 h-14 sm:w-16 sm:h-16 text-[10px]'
+      : 'w-16 h-16 sm:w-20 sm:h-20 text-[11px] sm:text-xs';
 
-  const nextTutorialStep = useMemo(() => {
-    if (progress.tutorialCompleted) return null;
-    if (!tutorial.moved) return t.tutStep1;
-    if (!tutorial.clearedTen) return t.tutStep2;
-    if (!tutorial.reachedCombo3) return t.tutStep3;
-    if (!tutorial.litCottageOrBoosted) return t.tutStep4;
-    return null;
-  }, [
-    progress.tutorialCompleted,
-    tutorial.moved,
-    tutorial.clearedTen,
-    tutorial.reachedCombo3,
-    tutorial.litCottageOrBoosted,
-    t,
-  ]);
+  const renderJoystick = (mobileOnly: boolean) => (
+    <div
+      ref={padRef}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        padRectRef.current = e.currentTarget.getBoundingClientRect();
+        stickActiveRef.current = true;
+        updateStick(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (stickActiveRef.current) updateStick(e.clientX, e.clientY);
+      }}
+      onPointerUp={resetStick}
+      onPointerCancel={resetStick}
+      className={`${mobileOnly ? 'md:hidden ' : ''}pointer-events-auto relative ${joystickSizeCls} rounded-full border-[3px] flex items-center justify-center touch-none cursor-grab active:cursor-grabbing shadow-2xl select-none ${
+        isDark ? 'bg-[#08101f]/94 border-sky-200/80' : 'bg-white/96 border-slate-800/75'
+      }`}
+    >
+      <div
+        ref={knobRef}
+        className={`${knobSizeCls} rounded-full border-2 shadow-md will-change-transform ${
+          isDark ? 'bg-sky-400 border-white' : 'bg-[#ef4444] border-[#7f1d1d]'
+        }`}
+        style={{ transform: 'translate3d(0px, 0px, 0px)' }}
+      />
+    </div>
+  );
 
-  // Strictly transient perimeter-tucked status chip — never covers center playfield
-  const topBannerMessage = useMemo(() => {
-    if (resolvedToast) {
-      return { tone: 'toast' as const, text: resolvedToast };
-    }
-    if (hud.feverActive) {
-      return {
-        tone: 'fever' as const,
-        text: `${t.feverActiveLabel} · ${Math.ceil(hud.feverTimeLeft)}s`,
-      };
-    }
-    if (hud.climateEvent !== 'none') {
-      return {
-        tone: hud.climateEvent === 'blizzard' ? ('blizzard' as const) : ('sun' as const),
-        text: `${hud.climateEvent === 'blizzard' ? t.climateBlizzard : t.climateSunshine} · ${hud.climateTimeLeft}s`,
-      };
-    }
-    return null;
-  }, [
-    hud.feverActive,
-    hud.feverTimeLeft,
-    hud.climateEvent,
-    hud.climateTimeLeft,
-    resolvedToast,
-    t,
-  ]);
+  const renderBoostButton = () => (
+    <button
+      type="button"
+      onClick={onBoost}
+      onPointerDown={() => onBoostHoldChange?.(true)}
+      onPointerUp={() => onBoostHoldChange?.(false)}
+      onPointerLeave={() => onBoostHoldChange?.(false)}
+      onPointerCancel={() => onBoostHoldChange?.(false)}
+      disabled={hud.boostCharge < 0.08 && !hud.isBoosting}
+      aria-label={t.boostReady}
+      className={`pointer-events-auto relative ${boostSizeCls} rounded-full border-[3px] flex flex-col items-center justify-center gap-0.5 font-display font-bold ui-btn-tactile active:scale-95 cursor-pointer shadow-2xl touch-none select-none ${
+        hud.isBoosting
+          ? 'bg-amber-300 text-amber-950 border-amber-700 ring-4 ring-amber-200/90'
+          : hud.boostCharge >= 0.99
+          ? 'bg-gradient-to-b from-[#ff7b72] to-[#dc2626] text-white border-[#7f1d1d] ring-4 ring-rose-300/80 animate-pulse'
+          : 'bg-[#08101f]/95 text-white border-slate-200/75'
+      }`}
+    >
+      <Zap className={progress.kidMode || touchSize === 'lg' ? 'w-6 h-6' : 'w-5 h-5'} />
+      <span className="font-mono-nums leading-none">
+        {hud.boostCharge >= 0.99 ? 'GO' : `${Math.round(hud.boostCharge * 100)}%`}
+      </span>
+    </button>
+  );
 
-  // Clean HUD-free start: zero HUD cards/text over playfield, with corner HUD/Pause toggle + mobile touch pads
   if (hudHidden && isPlaying) {
     return (
       <>
-        <div className="fixed top-2.5 right-2.5 sm:top-3.5 sm:right-3.5 z-10 pointer-events-none flex items-center gap-2">
+        <div
+          aria-hidden="true"
+          className="fixed top-0 left-0 right-0 h-[4px] z-20 pointer-events-none bg-slate-950/45"
+        >
+          <div
+            className="h-full bg-gradient-to-r from-emerald-400 via-sky-400 to-indigo-400 transition-all duration-150"
+            style={{ width: `${Math.min(100, Math.max(0, hud.clearedPct))}%` }}
+          />
+        </div>
+
+        <div className="fixed top-2.5 right-2.5 sm:top-3.5 sm:right-3.5 z-10 pointer-events-none flex items-center gap-1.5">
           {onToggleHudHidden && (
             <button
               type="button"
               onClick={onToggleHudHidden}
               aria-label="Show HUD"
-              title="Show Menu & Stats (H)"
-              className={`pointer-events-auto px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer min-h-[40px] whitespace-nowrap ${pillBtn}`}
+              title="Show HUD (H)"
+              className={`pointer-events-auto w-10 h-10 ${iconBtn}`}
             >
-              <Eye className="w-4 h-4 text-sky-300 shrink-0" />
-              <span>{t.showHud}</span>
+              <Eye className="w-4 h-4 text-sky-300" />
+            </button>
+          )}
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label={t.settings}
+              title={t.settings}
+              className={`pointer-events-auto w-10 h-10 ${iconBtn}`}
+            >
+              <Settings className="w-4 h-4 text-sky-300" />
             </button>
           )}
           <button
             type="button"
             onClick={onPause}
             aria-label="Pause"
-            title="Pause Game (Esc)"
-            className={`pointer-events-auto px-3 py-2 rounded-xl text-xs font-bold cursor-pointer min-h-[40px] flex items-center justify-center gap-1.5 whitespace-nowrap ${pillBtn}`}
+            title="Pause (Esc)"
+            className={`pointer-events-auto w-10 h-10 ${iconBtn}`}
           >
-            <Pause className="w-4 h-4 text-amber-300 shrink-0" />
-            <span className="hidden sm:inline">Pause</span>
+            <Pause className="w-4 h-4 text-amber-300" />
           </button>
         </div>
 
-        {/* Mobile/tablet corner touch joystick & boost so touch devices can steer immediately */}
-        <div className="md:hidden fixed inset-x-0 bottom-3 z-10 px-3 flex items-end justify-between pointer-events-none">
-          <div
-            ref={padRef}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              updateStick(e.clientX, e.clientY);
-            }}
-            onPointerMove={(e) => {
-              if (knob.active) updateStick(e.clientX, e.clientY);
-            }}
-            onPointerUp={resetStick}
-            onPointerCancel={resetStick}
-            className={`pointer-events-auto relative w-20 h-20 rounded-full border-[3px] flex items-center justify-center touch-none cursor-grab active:cursor-grabbing shadow-lg ${
-              isDark
-                ? 'bg-slate-950/75 border-slate-300/40'
-                : 'bg-white/80 border-slate-900/25'
-            }`}
-          >
-            <div
-              className={`w-9 h-9 rounded-full border-2 shadow-md transition-transform duration-75 ${
-                isDark
-                  ? 'bg-sky-400 border-sky-100'
-                  : 'bg-[#f48b82] border-[#991b1b]'
-              }`}
-              style={{
-                transform: `translate(${knob.x}px, ${knob.y}px)`,
-              }}
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={onBoost}
-            disabled={hud.boostCharge < 0.99 && !hud.isBoosting}
-            aria-label={t.boostReady}
-            className={`pointer-events-auto relative w-16 h-16 rounded-full border-[3px] border-b-[5px] flex items-center justify-center font-display text-[11px] font-bold transition-all active:translate-y-0.5 active:border-b-[3px] cursor-pointer shadow-lg ${
-              hud.isBoosting
-                ? 'bg-amber-300 text-amber-950 border-amber-800'
-                : hud.boostCharge >= 0.99
-                ? 'bg-gradient-to-b from-[#ff7f75] to-[#e14d43] text-white border-[#881337]'
-                : isDark
-                ? 'bg-slate-950/85 text-slate-200 border-slate-400/40'
-                : 'bg-white/88 text-slate-800 border-slate-900/25'
-            }`}
-          >
-            <Zap className="w-5 h-5" />
-          </button>
+        <div
+          className={`md:hidden fixed inset-x-0 bottom-3 z-10 px-3 flex items-end justify-between pointer-events-none ${
+            progress.leftHandedControls ? 'flex-row-reverse' : ''
+          }`}
+        >
+          {renderJoystick(false)}
+          {renderBoostButton()}
         </div>
       </>
     );
@@ -402,7 +439,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
   return (
     <>
-      {/* Fever Mode Glowing Border Container (entry scale pulse + continuous edge glow, never intercepts input) */}
       {hud.feverActive && isPlaying && (
         <div
           aria-hidden="true"
@@ -412,298 +448,211 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         />
       )}
 
+      {isPlaying && (
+        <div
+          aria-hidden="true"
+          className="fixed top-0 left-0 right-0 h-[4px] z-20 pointer-events-none bg-slate-950/45"
+        >
+          <div
+            className={`h-full transition-all duration-150 ${
+              hud.activeCrateBuff?.kind === 'frozen'
+                ? 'bg-gradient-to-r from-cyan-300 via-white to-sky-400'
+                : hud.sledRunActive
+                ? 'bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-500'
+                : hud.feverActive
+                ? 'bg-gradient-to-r from-amber-400 via-rose-400 to-amber-300'
+                : 'bg-gradient-to-r from-emerald-400 via-sky-400 to-indigo-400'
+            }`}
+            style={{ width: `${Math.min(100, Math.max(0, hud.clearedPct))}%` }}
+          />
+        </div>
+      )}
+
       <div
-        style={{ opacity: computedHudOpacity }}
-        className={`fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 sm:p-3 transition-opacity duration-500 ${
+        style={{ opacity: isPlaying ? hudOpacity : 1 }}
+        className={`fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 sm:p-3 ${
           isPlaying ? shakeClass : ''
         }`}
       >
-        {/* Top Perimeter Strip — corners ONLY, keeping 100% of center playfield clear */}
+        {/* Top Perimeter Corners ONLY — zero floating text over gameplay */}
         <div className="relative z-10 flex items-start justify-between gap-2 w-full pointer-events-none">
-          {/* Top-Left Compact Status Cluster */}
-          <div className="flex flex-col gap-1 pointer-events-none max-w-[168px] sm:max-w-[218px]">
-            <div
-              className={`px-2.5 py-1.5 transition-colors duration-300 ${cardSurface} ${comboTierColor}`}
-            >
-              <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
-                <span className="truncate font-display">
-                  Lv.{progress.levelsCompleted + 1} · {hud.neighborhoodName}
-                </span>
+          <div className="flex flex-col gap-1 pointer-events-none max-w-[156px] sm:max-w-[230px]">
+            <div className={`px-2.5 py-1.5 sm:px-3 sm:py-2 min-w-[120px] sm:min-w-[172px] ${cardSurface} ${comboTierRing}`}>
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <ThemeWorldBadge theme={hud.worldTheme} size="sm" />
-              </div>
-
-              <div className="mt-1 flex items-center gap-1.5">
-                <div className="flex-1 h-2 rounded-full overflow-hidden border bg-slate-950/80 border-slate-600/60">
+                <span className="font-mono-nums text-[10px] sm:text-[11px] font-bold text-sky-300 shrink-0">
+                  L{progress.levelsCompleted + 1}
+                </span>
+                <div className="flex-1 h-2 sm:h-2.5 rounded-full overflow-hidden border border-slate-500/70 bg-slate-950">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#34d399] to-[#0284c7] transition-all duration-150"
+                    className="h-full rounded-full bg-gradient-to-r from-[#34d399] to-[#38bdf8] transition-all duration-150"
                     style={{ width: `${Math.min(100, Math.round(hud.clearedPct))}%` }}
                   />
                 </div>
-                <span
-                  className="font-mono-nums font-bold text-right text-emerald-300"
-                  style={{ fontSize: 'clamp(0.68rem, 1.35vw, 0.88rem)' }}
-                >
+                <span className="font-mono-nums text-[11px] sm:text-sm font-bold text-emerald-300 min-w-[28px] sm:min-w-[34px] text-right">
                   {Math.round(hud.clearedPct)}%
                 </span>
               </div>
 
-              <div className="mt-1 flex items-center justify-between gap-1.5 font-bold">
-                <span
-                  className="font-mono-nums text-sky-200"
-                  style={{ fontSize: 'clamp(0.66rem, 1.25vw, 0.85rem)' }}
-                >
-                  ❄️ {progress.snowflakes.toLocaleString()}
+              <div className="mt-1 sm:mt-1.5 flex items-center justify-between gap-2 text-[11px] sm:text-xs font-bold">
+                <span className="font-mono-nums text-sky-200 flex items-center gap-0.5 sm:gap-1">
+                  <span aria-hidden="true">❄️</span>
+                  <span>{progress.snowflakes.toLocaleString()}</span>
                 </span>
-                <span className="flex items-center gap-0.5 font-mono-nums text-[10px] text-amber-200">
-                  <Home className="w-2.5 h-2.5 text-amber-300" />
-                  {hud.cottagesLit}/{hud.totalCottages}
+                <span className="font-mono-nums text-amber-200 flex items-center gap-0.5 sm:gap-1">
+                  <Home className="w-3 h-3 text-amber-300 shrink-0" />
+                  <span>
+                    {hud.cottagesLit}/{hud.totalCottages}
+                  </span>
                 </span>
-                <span
-                  className="font-mono-nums text-rose-300 font-bold"
-                  style={{ fontSize: 'clamp(0.72rem, 1.45vw, 0.98rem)' }}
-                >
-                  {hud.runScore.toLocaleString()}
+                <span className="font-mono-nums text-rose-300 flex items-center gap-0.5 sm:gap-1">
+                  <Trophy className="w-3 h-3 text-rose-400 shrink-0" />
+                  <span>{hud.runScore.toLocaleString()}</span>
                 </span>
               </div>
 
-              {/* Compact Fever + Sky Clock Strip */}
-              <div className="mt-1 flex items-center gap-1.5 text-[9px] font-bold">
+              <div className="mt-1 sm:mt-1.5 flex items-center gap-1.5">
                 <Flame
-                  className={`w-2.5 h-2.5 shrink-0 ${
-                    hud.feverActive ? 'text-amber-300' : 'text-orange-300'
+                  className={`w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 ${
+                    hud.feverActive ? 'text-amber-300 animate-pulse' : 'text-orange-400'
                   }`}
                 />
-                <div className="flex-1 h-1.5 rounded-full overflow-hidden bg-slate-950/85">
+                <div className="flex-1 h-1 sm:h-1.5 rounded-full overflow-hidden bg-slate-950 border border-slate-700/80">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-amber-400 to-rose-500 transition-all duration-100"
                     style={{ width: `${Math.round(hud.feverMeter * 100)}%` }}
                   />
                 </div>
-                <span className="font-mono-nums shrink-0 text-slate-200">
-                  {skyInfo.clock}
-                </span>
               </div>
             </div>
 
-            {/* Compact Combo Multiplier Badge with bounce transition */}
-            {(hud.combo > 1 || hud.comboTimerPct > 0) && (
-              <div
-                key={`combo-badge-${hud.combo}`}
-                className={`px-2.5 py-1 rounded-lg bg-slate-900/70 border border-amber-400/75 text-amber-100 flex flex-col gap-0.5 shadow-lg combo-update-bounce ${
-                  comboPulse ? 'ring-2 ring-amber-300' : ''
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5">
+            {(hud.combo > 1 ||
+              (hud.coinChain && hud.coinChain > 1) ||
+              hud.activeCrateBuff ||
+              hud.climateEvent === 'ice_storm' ||
+              hud.sledRunActive ||
+              hud.feverActive ||
+              (hud.hasGhost && hud.ghostAheadSec !== undefined && hud.ghostAheadSec !== null)) && (
+              <div className="flex flex-wrap items-center gap-1 pointer-events-none">
+                {hud.combo > 1 && (
                   <span
-                    className="font-display font-bold flex items-center gap-1 text-amber-300"
-                    style={{ fontSize: 'clamp(0.75rem, 1.55vw, 1.05rem)' }}
-                  >
-                    <Sparkles className="w-3 h-3 text-amber-300" />
-                    <span className="font-mono-nums">x{hud.combo}</span>
-                  </span>
-                  <span className="text-[9px] font-mono-nums font-bold text-slate-200">
-                    {Math.round(hud.comboTimerPct * 100)}%
-                  </span>
-                </div>
-                <div className="w-full h-1 rounded-full bg-slate-950/80 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-75"
-                    style={{ width: `${Math.round(hud.comboTimerPct * 100)}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Live HUD Daily Mission Progress Bars */}
-            {missions.length > 0 && <MissionProgressBar missions={missions} t={t} />}
-
-            {/* Compact Single-Line Active Tutorial Hint */}
-            {nextTutorialStep && (
-              <div className="pointer-events-auto px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-white/20 text-white text-[11px] font-semibold flex items-center justify-between gap-2 shadow-md">
-                <span className="flex items-center gap-1.5 min-w-0">
-                  <Circle className="w-2.5 h-2.5 shrink-0 text-sky-300" />
-                  <span className="truncate">{nextTutorialStep}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={onDismissTutorial}
-                  className="pointer-events-auto cursor-pointer shrink-0 text-slate-300 hover:text-white p-0.5"
-                  aria-label={t.skipTutorial}
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
-            {/* Ultra-slim Inline Micro-Chip for Challenge / Best Time / Ghost (only 1 compact row) */}
-            {(hud.activeChallengeId || hud.bestSeedDurationSec !== null || hud.hasGhost) && (
-              <div className="hidden sm:flex flex-wrap items-center gap-1 pointer-events-none">
-                {hud.activeChallengeId && (
-                  <span
-                    className={`px-2 py-0.5 rounded-lg border text-[9px] font-bold flex items-center gap-1 shadow-sm ${
-                      isDark
-                        ? 'bg-rose-950/94 border-rose-400 text-rose-100'
-                        : 'bg-rose-100/96 border-rose-400 text-rose-900'
+                    key={`combo-${hud.combo}`}
+                    className={`px-2.5 py-0.5 rounded-xl bg-[#08101f]/96 border-2 border-amber-400 text-amber-300 font-mono-nums text-xs sm:text-sm font-bold shadow-lg flex items-center gap-1 combo-update-bounce ${
+                      comboPulse ? 'ring-2 ring-amber-200' : ''
                     }`}
                   >
-                    <Flame className="w-2.5 h-2.5" />
-                    {hud.activeChallengeId === 'speed_90s'
-                      ? `${Math.max(0, 90 - Math.floor(hud.elapsedSec))}s`
-                      : t.dailyChallengeTitle}
+                    <Sparkles className="w-3 h-3 shrink-0" />
+                    <span>x{hud.combo}</span>
                   </span>
                 )}
-                {hud.bestSeedDurationSec !== null && (
+                {hud.coinChain !== undefined && hud.coinChain > 1 && (
+                  <span className="px-2 py-0.5 rounded-xl bg-amber-500/95 border-2 border-yellow-200 text-slate-950 font-mono-nums text-xs font-bold shadow-lg flex items-center gap-0.5">
+                    <span>🪙</span>
+                    <span>×{hud.coinChain}</span>
+                  </span>
+                )}
+                {hud.activeCrateBuff && (
                   <span
-                    className={`px-2 py-0.5 rounded-lg border text-[9px] font-mono-nums font-bold flex items-center gap-1 shadow-sm ${
-                      isDark
-                        ? 'bg-emerald-950/94 border-emerald-400/75 text-emerald-100'
-                        : 'bg-emerald-100/96 border-emerald-500 text-emerald-950'
+                    className={`px-2 py-0.5 rounded-xl border-2 font-mono-nums text-xs font-bold shadow-lg flex items-center gap-1 ${
+                      hud.activeCrateBuff.kind === 'frozen'
+                        ? 'bg-cyan-400 border-white text-slate-950'
+                        : hud.activeCrateBuff.kind === 'turbo'
+                        ? 'bg-amber-500 border-amber-200 text-amber-950'
+                        : hud.activeCrateBuff.kind === 'magnet'
+                        ? 'bg-sky-500 border-sky-200 text-white'
+                        : 'bg-emerald-500 border-emerald-200 text-white'
                     }`}
                   >
-                    <Timer className="w-2.5 h-2.5" />
-                    {hud.elapsedSec}s/{hud.bestSeedDurationSec}s
+                    <span>
+                      {hud.activeCrateBuff.kind === 'frozen'
+                        ? '🧊'
+                        : hud.activeCrateBuff.kind === 'turbo'
+                        ? '⚡'
+                        : hud.activeCrateBuff.kind === 'magnet'
+                        ? '🧲'
+                        : '🛡️'}
+                    </span>
+                    <span>
+                      {hud.activeCrateBuff.kind === 'frozen'
+                        ? `1.65× ${hud.activeCrateBuff.timeLeft}s`
+                        : `${hud.activeCrateBuff.timeLeft}s`}
+                    </span>
                   </span>
                 )}
-                {hud.hasGhost && (
+                {hud.climateEvent === 'ice_storm' && (
+                  <span className="px-2 py-0.5 rounded-xl bg-cyan-950/96 border-2 border-cyan-300 text-cyan-100 font-mono-nums text-xs font-bold shadow-lg flex items-center gap-1">
+                    <span>🌨️</span>
+                    <span>{hud.climateTimeLeft}s</span>
+                  </span>
+                )}
+                {hud.sledRunActive && (
+                  <span className="px-2 py-0.5 rounded-xl bg-amber-400 border-2 border-amber-700 text-amber-950 font-mono-nums text-xs font-bold shadow-lg flex items-center gap-1">
+                    <span>🛷</span>
+                    <span>{hud.sledRunTimeLeft ?? 0}s</span>
+                  </span>
+                )}
+                {hud.feverActive && (
+                  <span className="px-2 py-0.5 rounded-xl bg-rose-500 border-2 border-rose-800 text-white font-mono-nums text-xs font-bold shadow-lg flex items-center gap-1">
+                    <Flame className="w-3 h-3" />
+                    <span>2× {Math.ceil(hud.feverTimeLeft)}s</span>
+                  </span>
+                )}
+                {hud.hasGhost && hud.ghostAheadSec !== undefined && hud.ghostAheadSec !== null && (
                   <span
-                    className={`px-2 py-0.5 rounded-lg border text-[9px] font-bold flex items-center gap-0.5 shadow-sm ${
-                      isDark
-                        ? 'bg-cyan-950/94 border-cyan-400/75 text-cyan-100'
-                        : 'bg-cyan-100/96 border-cyan-500 text-cyan-950'
+                    className={`px-2 py-0.5 rounded-xl border-2 font-mono-nums text-xs font-bold shadow-lg flex items-center gap-1 ${
+                      hud.ghostAheadSec >= 0
+                        ? 'bg-emerald-950/96 border-emerald-400 text-emerald-100'
+                        : 'bg-cyan-950/96 border-cyan-400 text-cyan-100'
                     }`}
                   >
-                    <Ghost className="w-2.5 h-2.5" />
-                    <span>Ghost</span>
+                    <Ghost className="w-3 h-3" />
+                    <span>
+                      {hud.ghostAheadSec >= 0 ? `+${hud.ghostAheadSec}s` : `${hud.ghostAheadSec}s`}
+                    </span>
                   </span>
                 )}
-              </div>
-            )}
-
-            {/* Compact 30s Mastery Trail Radar (wide desktop only, tucked top-left) */}
-            {hud.comboTrailMarkers.length > 0 && (
-              <div
-                className={`hidden xl:flex px-2.5 py-1 rounded-xl border-2 items-center gap-2 text-[9px] font-bold w-fit shadow-md ${
-                  isDark
-                    ? 'bg-slate-950/94 border-amber-400/60 text-amber-100'
-                    : 'bg-amber-50/96 border-amber-500/60 text-amber-950'
-                }`}
-              >
-                <span className={`font-display ${isDark ? 'text-amber-300' : 'text-amber-800'}`}>
-                  30s Trail
-                </span>
-                <svg
-                  width="26"
-                  height="26"
-                  viewBox="-24 -24 48 48"
-                  className="rounded bg-slate-900/70 shrink-0"
-                  aria-label="Last 30s high-combo trail markers"
-                >
-                  {hud.comboTrailMarkers.map((m, idx) => {
-                    const col = m.combo >= 20 ? '#38BDF8' : m.combo >= 10 ? '#FB7185' : '#FBBF24';
-                    const fade = Math.max(0.35, 1 - m.ageSec / 30);
-                    return (
-                      <circle
-                        key={idx}
-                        cx={Math.max(-21, Math.min(21, m.x))}
-                        cy={Math.max(-21, Math.min(21, m.z))}
-                        r={m.combo >= 10 ? 2.6 : 1.9}
-                        fill={col}
-                        opacity={fade}
-                      />
-                    );
-                  })}
-                </svg>
               </div>
             )}
           </div>
 
-          {/* Center Column Strictly Empty — guarantees 100% open 3D view on mobile & desktop */}
-          <div aria-hidden="true" className="hidden" />
-
-          {/* Top-Right Compact Controls + Floating Weather/Temp + Visibility Gauge */}
-          <div className="relative flex flex-col items-end gap-1 pointer-events-none shrink-0">
+          <div className="relative flex flex-col items-end gap-1.5 pointer-events-none shrink-0">
             <div className="flex items-center justify-end gap-1 sm:gap-1.5 pointer-events-none">
               <button
                 type="button"
                 onClick={() => setWeatherOpen((o) => !o)}
-                title={`Wind ${hud.windSpeedKmh} km/h · ${hud.windAngleDeg}° (+${windDifficultyPct}% combo decay)`}
-                className={`pointer-events-auto flex items-center gap-1.5 px-2 py-1 rounded-2xl text-xs font-bold cursor-pointer min-h-[38px] ${
-                  hud.heavyBlizzardMode ? 'ring-2 ring-sky-400/90 ' : ''
-                }${pillBtn}`}
+                title={`${hud.windSpeedKmh} km/h`}
+                className={`pointer-events-auto w-9 h-9 sm:w-10 sm:h-10 ${
+                  hud.heavyBlizzardMode ? 'ring-2 ring-sky-300 ' : ''
+                }${iconBtn}`}
                 aria-label={t.weatherLabel}
               >
-                {/* Rotating Wind Direction & Speed SVG Gauge */}
-                <svg width="28" height="28" viewBox="0 0 36 36" className="shrink-0" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 36 36" aria-hidden="true">
+                  <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" strokeOpacity="0.22" strokeWidth="3" />
                   <circle
                     cx="18"
                     cy="18"
                     r="14"
                     fill="none"
-                    stroke="currentColor"
-                    strokeOpacity="0.2"
-                    strokeWidth="3"
-                  />
-                  <circle
-                    cx="18"
-                    cy="18"
-                    r="14"
-                    fill="none"
-                    stroke={
-                      hud.windSpeedKmh >= 45
-                        ? '#F43F5E'
-                        : hud.windSpeedKmh >= 25
-                        ? '#F59E0B'
-                        : '#0EA5E9'
-                    }
-                    strokeWidth="3"
+                    stroke={hud.windSpeedKmh >= 45 ? '#fb7185' : hud.windSpeedKmh >= 25 ? '#fbbf24' : '#38bdf8'}
+                    strokeWidth="3.2"
                     strokeDasharray={`${Math.round(windNorm * 88)} 88`}
                     strokeLinecap="round"
                     transform="rotate(-90 18 18)"
                   />
-                  {/* Wind Direction Needle rotating dynamically by windAngleDeg */}
-                  <g
-                    transform={`rotate(${hud.windAngleDeg} 18 18)`}
-                    style={{ transition: 'transform 0.25s ease-out' }}
-                  >
-                    <line
-                      x1="18"
-                      y1="26"
-                      x2="18"
-                      y2="8"
-                      stroke="#0284C7"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                    />
-                    <polygon points="18,4 22,11 14,11" fill="#0284C7" />
-                    <circle cx="18" cy="18" r="2.2" fill="#E11D48" />
+                  <g transform={`rotate(${hud.windAngleDeg} 18 18)`}>
+                    <line x1="18" y1="26" x2="18" y2="8" stroke="#38bdf8" strokeWidth="2.4" strokeLinecap="round" />
+                    <polygon points="18,4 22,11 14,11" fill="#38bdf8" />
+                    <circle cx="18" cy="18" r="2.2" fill="#fb7185" />
                   </g>
                 </svg>
-
-                <div className="hidden sm:flex flex-col items-start leading-none text-white">
-                  <span className="text-[11px] font-display font-bold text-white">
-                    {hud.heavyBlizzardMode
-                      ? t.heavyBlizzardActive
-                      : weatherPhaseLabel[hud.weather.phase]}
-                  </span>
-                  <span className="font-mono-nums text-[10px] flex items-center gap-1 mt-0.5 font-bold text-sky-200">
-                    <Navigation2
-                      className="w-2.5 h-2.5 transition-transform duration-300 text-sky-300"
-                      style={{ transform: `rotate(${hud.windAngleDeg}deg)` }}
-                    />
-                    <span>{hud.windSpeedKmh} km/h</span>
-                    <span className="text-slate-300">
-                      +{windDifficultyPct}%
-                    </span>
-                  </span>
-                </div>
               </button>
 
               {weatherOpen && (
-                <div className="absolute right-0 top-12 w-64 p-3 rounded-2xl z-30 space-y-2.5 text-xs pointer-events-auto bg-slate-900/95 border border-white/20 text-white shadow-2xl">
+                <div className="absolute right-0 top-11 w-60 sm:w-64 max-h-[58vh] overflow-y-auto cozy-scroll p-3 rounded-2xl z-30 space-y-2.5 text-xs pointer-events-auto bg-[#08101f]/98 border-2 border-slate-200/70 text-white shadow-2xl">
                   <div className="flex items-center justify-between font-bold">
                     <span className="font-display flex items-center gap-1.5 text-white">
                       <Wind className="w-3.5 h-3.5 text-sky-300" />
-                      {t.weatherLabel} · {hud.windSpeedKmh} km/h ({hud.windAngleDeg}°)
+                      {t.weatherLabel} · {hud.windSpeedKmh} km/h
                     </span>
                     <button
                       type="button"
@@ -715,8 +664,47 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     </button>
                   </div>
 
-                  <div className="text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-amber-500/20 text-amber-200 border border-amber-400/35">
-                    Wind Resistance: +{windDifficultyPct}% combo decay speed
+                  {/* Mobile quick action strip tucked cleanly inside corner popover */}
+                  <div className="grid grid-cols-3 gap-1 sm:hidden">
+                    {onToggleAutoSteer && (
+                      <button
+                        type="button"
+                        onClick={onToggleAutoSteer}
+                        className={`px-2 py-1.5 rounded-xl border text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer ${
+                          progress.autoSteerAssist
+                            ? 'bg-cyan-500/25 border-cyan-300 text-cyan-200'
+                            : 'bg-slate-800 border-slate-600 text-slate-200'
+                        }`}
+                      >
+                        <Navigation className="w-3 h-3" />
+                        <span>Auto</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={onToggleMusic}
+                      className={`px-2 py-1.5 rounded-xl border text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer ${
+                        progress.musicEnabled
+                          ? 'bg-sky-500/25 border-sky-300 text-sky-200'
+                          : 'bg-slate-800 border-slate-600 text-slate-300'
+                      }`}
+                    >
+                      {progress.musicEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
+                      <span>Audio</span>
+                    </button>
+                    {onToggleHudHidden && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWeatherOpen(false);
+                          onToggleHudHidden();
+                        }}
+                        className="px-2 py-1.5 rounded-xl border border-slate-600 bg-slate-800 text-slate-200 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <EyeOff className="w-3 h-3" />
+                        <span>Clean</span>
+                      </button>
+                    )}
                   </div>
 
                   {onChangeWorldTheme && (
@@ -731,8 +719,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                             onClick={() => onChangeWorldTheme(wKey)}
                             className={`px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer flex items-center gap-1 ${
                               active
-                                ? 'bg-sky-600 border-sky-400 text-white'
-                                : 'border-slate-600 bg-slate-800/80 text-slate-100 hover:bg-slate-800'
+                                ? 'bg-sky-600 border-sky-300 text-white'
+                                : 'border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700'
                             }`}
                           >
                             <span>{def.badge}</span>
@@ -743,19 +731,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     </div>
                   )}
 
-                  {hud.liveWeatherLabel && (
-                    <div className="text-[10px] font-bold px-2.5 py-1 rounded-lg truncate bg-sky-500/20 text-sky-200 border border-sky-400/35">
-                      {hud.liveWeatherLabel}
-                    </div>
-                  )}
-
                   <button
                     type="button"
                     onClick={onToggleHeavyBlizzard}
                     className={`w-full px-2.5 py-2 rounded-xl border text-left font-bold flex items-center justify-between gap-2 cursor-pointer ${
                       hud.heavyBlizzardMode
-                        ? 'bg-sky-600 text-white border-sky-400 shadow-sm'
-                        : 'bg-slate-800/80 border-slate-600 text-white hover:border-sky-400'
+                        ? 'bg-sky-600 text-white border-sky-300 shadow-sm'
+                        : 'bg-slate-800 border-slate-600 text-white hover:border-sky-400'
                     }`}
                   >
                     <span className="flex items-center gap-1.5">
@@ -763,7 +745,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       <span>{t.heavyBlizzard}</span>
                     </span>
                     <span className="font-mono-nums text-[10px] px-1.5 py-0.5 rounded-md bg-black/30">
-                      {hud.heavyBlizzardMode ? 'ON (+25% ❄️)' : 'OFF'}
+                      {hud.heavyBlizzardMode ? 'ON' : 'OFF'}
                     </span>
                   </button>
 
@@ -771,6 +753,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     {(
                       [
                         { mode: 'morning' as WeatherMode, label: t.weatherSunMorning, icon: '☀️' },
+                        { mode: 'morning_fog' as WeatherMode, label: t.weatherMorningFog, icon: '🌫️' },
                         { mode: 'flurry' as WeatherMode, label: t.weatherBlizzardPreset, icon: '🌨️' },
                         { mode: 'sunset' as WeatherMode, label: t.weatherSunset, icon: '🌅' },
                         { mode: 'aurora' as WeatherMode, label: t.weatherAurora, icon: '🌌' },
@@ -785,8 +768,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                           onClick={() => onChangeWeather(preset.mode)}
                           className={`px-2.5 py-1.5 rounded-xl border text-left font-bold flex items-center gap-2 cursor-pointer ${
                             active
-                              ? 'bg-sky-500/30 border-sky-400 text-sky-100'
-                              : 'border-slate-700 bg-slate-800/50 text-slate-200 hover:bg-slate-800'
+                              ? 'bg-sky-500/35 border-sky-300 text-sky-100'
+                              : 'border-slate-700 bg-slate-800/70 text-slate-100 hover:bg-slate-800'
                           }`}
                         >
                           <span>{preset.icon}</span>
@@ -816,65 +799,54 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </div>
               )}
 
-              <div className={`pointer-events-auto hidden sm:flex items-center rounded-xl p-0.5 min-h-[40px] ${pillBtn}`}>
+              <div className="pointer-events-auto hidden sm:flex items-center bg-[#08101f]/96 rounded-xl border-2 border-slate-200/70 shadow-md p-0.5 h-10">
                 <button
                   type="button"
                   onClick={() => onZoom(-0.12)}
-                  className="pointer-events-auto p-2 rounded-lg hover:bg-white/10 cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-white/10 text-white cursor-pointer"
                   aria-label="Zoom out"
-                  title="Zoom Out"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => onZoom(0.12)}
-                  className="pointer-events-auto p-2 rounded-lg hover:bg-white/10 cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-white/10 text-white cursor-pointer"
                   aria-label="Zoom in"
-                  title="Zoom In"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <select
-                aria-label={t.language}
-                value={progress.language}
-                onChange={(e) => onChangeLang(e.target.value as LanguageCode)}
-                className={`pointer-events-auto px-2.5 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer min-h-[40px] ${pillBtn}`}
-              >
-                <option value="en" className="text-slate-900">EN</option>
-                <option value="es" className="text-slate-900">ES</option>
-                <option value="fr" className="text-slate-900">FR</option>
-                <option value="ja" className="text-slate-900">JA</option>
-                <option value="hi" className="text-slate-900">HI</option>
-              </select>
+              {onToggleAutoSteer && (
+                <button
+                  type="button"
+                  onClick={onToggleAutoSteer}
+                  aria-label="Auto Steer Assist"
+                  title="Auto-Steer"
+                  className={`hidden sm:flex pointer-events-auto w-10 h-10 ${
+                    progress.autoSteerAssist ? 'ring-2 ring-cyan-300 border-cyan-300 ' : ''
+                  }${iconBtn}`}
+                >
+                  <Navigation
+                    className={`w-4 h-4 ${
+                      progress.autoSteerAssist ? 'text-cyan-300 fill-cyan-400/40' : 'text-slate-300'
+                    }`}
+                  />
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={onToggleMusic}
                 aria-label={t.music}
                 title={t.music}
-                className={`pointer-events-auto p-2 rounded-xl cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center ${pillBtn}`}
+                className={`hidden sm:flex pointer-events-auto w-10 h-10 ${iconBtn}`}
               >
                 {progress.musicEnabled ? (
                   <Volume2 className="w-4 h-4 text-sky-300" />
                 ) : (
                   <VolumeX className="w-4 h-4 text-slate-400" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleDark}
-                aria-label={t.darkMode}
-                title={t.darkMode}
-                className={`pointer-events-auto hidden sm:flex p-2 rounded-xl cursor-pointer min-h-[40px] min-w-[40px] items-center justify-center ${pillBtn}`}
-              >
-                {isDark ? (
-                  <Sun className="w-4 h-4 text-amber-300" />
-                ) : (
-                  <Moon className="w-4 h-4 text-indigo-300" />
                 )}
               </button>
 
@@ -884,10 +856,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   onClick={onToggleHudHidden}
                   aria-label="Hide HUD"
                   title="Hide HUD (H)"
-                  className={`pointer-events-auto px-2.5 py-2 rounded-xl cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center gap-1 text-xs font-semibold ${pillBtn}`}
+                  className={`hidden sm:flex pointer-events-auto w-10 h-10 ${iconBtn}`}
                 >
-                  <EyeOff className="w-4 h-4 text-slate-200 shrink-0" />
-                  <span className="hidden lg:inline">{t.hideHud}</span>
+                  <EyeOff className="w-4 h-4 text-slate-200" />
+                </button>
+              )}
+
+              {onOpenSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  aria-label={t.settings}
+                  title={t.settings}
+                  className={`pointer-events-auto w-9 h-9 sm:w-10 sm:h-10 ${iconBtn}`}
+                >
+                  <Settings className="w-4 h-4 text-sky-300" />
                 </button>
               )}
 
@@ -896,19 +879,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 onClick={onPause}
                 aria-label="Pause"
                 title="Pause (Esc)"
-                className={`pointer-events-auto px-2.5 py-2 rounded-xl cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center gap-1 text-xs font-semibold ${pillBtn}`}
+                className={`pointer-events-auto w-9 h-9 sm:w-10 sm:h-10 ${iconBtn}`}
               >
-                <Pause className="w-4 h-4 text-amber-300 shrink-0" />
-                <span className="hidden sm:inline">Pause</span>
+                <Pause className="w-4 h-4 text-amber-300" />
               </button>
             </div>
 
-            {/* Perimeter-Anchored Floating Temp & Weather Icon + Visibility Indicator Gauge */}
-            <div className="flex flex-wrap items-center justify-end gap-1.5 pointer-events-none">
-              <div
-                className="pointer-events-none px-2 py-1 rounded-lg bg-slate-900/70 border border-slate-400/35 text-white flex items-center gap-1.5 shadow-md"
-                aria-label="Live Temperature and Weather"
-              >
+            <div className="flex items-start gap-1.5 pointer-events-none">
+              <div className="pointer-events-none px-2 py-0.5 rounded-xl bg-[#08101f]/96 border-2 border-slate-200/70 text-white flex items-center gap-1 shadow-md">
                 <DynamicWeatherConditionSvg
                   phase={hud.weather.phase}
                   heavyBlizzard={hud.heavyBlizzardMode}
@@ -917,124 +895,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   isDark={true}
                   className="w-3.5 h-3.5 shrink-0"
                 />
-                <span className="font-mono-nums text-[11px] font-bold text-amber-200">
+                <span className="font-mono-nums text-[10px] sm:text-[11px] font-bold text-amber-200">
                   {liveTempC}°C
                 </span>
               </div>
-
-              <div
-                className="pointer-events-none px-2 py-1 rounded-lg bg-slate-900/70 border border-slate-400/35 text-white flex items-center gap-1.5 shadow-md"
-                aria-label="Visibility Indicator"
-              >
-                <Eye className={`w-3 h-3 shrink-0 ${visibilityColor.text}`} />
-                <div className="w-10 h-1.5 rounded-full bg-slate-950/85 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${visibilityColor.bar}`}
-                    style={{ width: `${visibilityPct}%` }}
-                  />
-                </div>
-                <span className={`font-mono-nums text-[10px] font-bold ${visibilityColor.text}`}>
-                  {visibilityPct}%
-                </span>
-              </div>
-
-              <div
-                className="pointer-events-none px-2 py-1 rounded-lg bg-slate-900/70 border border-slate-400/35 text-white flex items-center gap-1.5 shadow-md"
-                aria-label="Nearby Snow Depth"
-                title={`Nearby snow depth: ${snowDepthCm} cm (${snowDepthTier.label})`}
-              >
-                <CloudSnow className={`w-3 h-3 shrink-0 ${snowDepthTier.text}`} />
-                <div className="w-8 h-1.5 rounded-full bg-slate-950/85 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${snowDepthTier.bar}`}
-                    style={{ width: `${snowDepthPct}%` }}
-                  />
-                </div>
-                <span className={`font-mono-nums text-[10px] font-bold ${snowDepthTier.text}`}>
-                  {snowDepthCm}cm · {snowDepthTier.label}
-                </span>
-              </div>
-
-              <div className="hidden lg:block pointer-events-none">
-                <WeatherInfoWidget
-                  t={t}
-                  hud={hud}
-                  progress={progress}
-                  liveWeather={liveWeather}
-                />
-              </div>
             </div>
-
-            {/* Transient Weather Alert & Toast Chips tucked cleanly into Top-Right corner */}
-            <WeatherAlertWidget hud={hud} isDark={isDark} />
-            {topBannerMessage && (
-              <div
-                className={`pointer-events-none px-2.5 py-0.5 rounded-lg border text-[10px] font-bold shadow-md flex items-center gap-1 max-w-[240px] ${
-                  topBannerMessage.tone === 'fever'
-                    ? 'border-amber-300 bg-amber-400/90 text-amber-950'
-                    : topBannerMessage.tone === 'blizzard'
-                    ? 'bg-sky-900/85 border-sky-400 text-white'
-                    : topBannerMessage.tone === 'sun'
-                    ? 'bg-amber-900/85 border-amber-400 text-amber-100'
-                    : 'bg-slate-900/80 border-amber-400/70 text-amber-100'
-                }`}
-              >
-                <Sparkles className="w-3 h-3 shrink-0" />
-                <span className="truncate">{topBannerMessage.text}</span>
-              </div>
-            )}
+            {isPlaying && hud.radarData && <CornerSnowRadar radar={hud.radarData} />}
           </div>
         </div>
 
-        {/* Bottom Flanks: Thumbstick (Left) + Boost Surge Button (Right) — center kept completely clear */}
-        <div className="relative z-10 flex items-end justify-between pb-14 sm:pb-16 pointer-events-none">
-          <div
-            ref={padRef}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              updateStick(e.clientX, e.clientY);
-            }}
-            onPointerMove={(e) => {
-              if (knob.active) updateStick(e.clientX, e.clientY);
-            }}
-            onPointerUp={resetStick}
-            onPointerCancel={resetStick}
-            className={`pointer-events-auto relative w-20 h-20 sm:w-24 sm:h-24 rounded-full border-[3px] flex items-center justify-center touch-none cursor-grab active:cursor-grabbing shadow-lg ${
-              isDark
-                ? 'bg-slate-950/82 border-slate-300/40'
-                : 'bg-white/85 border-slate-900/25'
-            }`}
-          >
-            <div
-              className={`w-9 h-9 sm:w-11 sm:h-11 rounded-full border-2 shadow-md transition-transform duration-75 ${
-                isDark
-                  ? 'bg-sky-400 border-sky-100'
-                  : 'bg-[#f48b82] border-[#991b1b]'
-              }`}
-              style={{
-                transform: `translate(${knob.x}px, ${knob.y}px)`,
-              }}
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={onBoost}
-            disabled={hud.boostCharge < 0.99 && !hud.isBoosting}
-            aria-label={t.boostReady}
-            className={`pointer-events-auto relative w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 flex flex-col items-center justify-center gap-0.5 font-display text-[11px] sm:text-xs font-bold ui-btn-tactile active:scale-95 cursor-pointer shadow-xl ${
-              hud.isBoosting
-                ? 'bg-amber-300 text-amber-950 border-amber-600 ring-2 ring-amber-200'
-                : hud.boostCharge >= 0.99
-                ? 'bg-gradient-to-b from-[#ff7f75] to-[#e14d43] text-white border-[#881337] ring-2 ring-rose-300/60'
-                : 'bg-slate-900/85 text-slate-200 border-white/25'
-            }`}
-          >
-            <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
-            <span className="font-mono-nums">
-              {hud.boostCharge >= 0.99 ? t.boostReady : `${Math.round(hud.boostCharge * 100)}%`}
-            </span>
-          </button>
+        <div
+          className={`relative z-10 flex items-end justify-between pb-3 sm:pb-6 pointer-events-none ${
+            progress.leftHandedControls ? 'flex-row-reverse' : ''
+          }`}
+        >
+          {renderJoystick(false)}
+          {renderBoostButton()}
         </div>
       </div>
     </>

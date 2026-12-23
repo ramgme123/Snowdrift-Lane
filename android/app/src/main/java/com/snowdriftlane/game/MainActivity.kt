@@ -3,6 +3,8 @@ package com.snowdriftlane.game
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -54,6 +56,21 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
+        @JavascriptInterface
+        fun logAdImpression(placement: String) {
+            android.util.Log.d("SnowdriftAdMob", "Native ad impression: $placement")
+        }
+
+        @JavascriptInterface
+        fun showRewardedAd(kind: String) {
+            android.util.Log.d("SnowdriftAdMob", "Rewarded ad requested: $kind")
+        }
+
+        @JavascriptInterface
+        fun showInterstitialAd() {
+            android.util.Log.d("SnowdriftAdMob", "Interstitial ad requested")
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -73,6 +90,10 @@ class MainActivity : AppCompatActivity() {
 
         enterImmersiveMode()
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        }
+
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -85,8 +106,13 @@ class MainActivity : AppCompatActivity() {
             allowContentAccess = true
             mediaPlaybackRequiresUserGesture = false
             useWideViewPort = true
-            loadWithOverviewMode = true
-            cacheMode = WebSettings.LOAD_DEFAULT
+            loadWithOverviewMode = false
+            textZoom = 100
+            cacheMode = if (isNetworkAvailable()) {
+                WebSettings.LOAD_DEFAULT
+            } else {
+                WebSettings.LOAD_CACHE_ELSE_NETWORK
+            }
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             setSupportZoom(false)
             builtInZoomControls = false
@@ -97,10 +123,11 @@ class MainActivity : AppCompatActivity() {
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
-                view: WebView,
-                request: WebResourceRequest
+                view: WebView?,
+                request: WebResourceRequest?
             ): WebResourceResponse? {
-                return assetLoader.shouldInterceptRequest(request.url)
+                val url = request?.url ?: return null
+                return assetLoader.shouldInterceptRequest(url)
             }
         }
 
@@ -147,6 +174,13 @@ class MainActivity : AppCompatActivity() {
         webView.removeJavascriptInterface("AndroidBridge")
         webView.destroy()
         super.onDestroy()
+    }
+
+    private fun isNetworkAvailable(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     private fun enterImmersiveMode() {

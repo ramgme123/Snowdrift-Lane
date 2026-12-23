@@ -26,6 +26,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
+  DailyLeaderboardEntry,
   GLOBAL_EVENT_GOAL,
   GLOBAL_EVENT_ID,
   GlobalEventState,
@@ -351,6 +352,131 @@ export function subscribeLeaderboard(
         });
       });
       entries.sort((a, b) => b.highScore - a.highScore);
+      onData(entries);
+    },
+    (error) => {
+      if (onError) onError(error);
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch {
+        // Error logged via handleFirestoreError
+      }
+    }
+  );
+}
+
+function isValidDateKey(dk: string): boolean {
+  return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dk);
+}
+
+export async function syncDailyLeaderboardEntry(
+  uid: string,
+  progress: PlayerProgress,
+  dateKey: string
+): Promise<void> {
+  if (!isValidDateKey(dateKey)) return;
+  const safeUid = toSafeId(uid);
+  const clean = sanitizeProgress(progress);
+  if (clean.dailyScoreDate !== dateKey || clean.dailyScoreTotal <= 0) return;
+
+  const entryId = `${dateKey}_${safeUid}`;
+  const path = `daily_leaderboard/${entryId}`;
+  const displayName = (clean.displayName || 'CozyPlower').trim().slice(0, 40) || 'CozyPlower';
+
+  try {
+    const ref = doc(db, 'daily_leaderboard', entryId);
+    const existingSnap = await getDoc(ref);
+    if (!existingSnap.exists()) {
+      await setDoc(ref, {
+        ownerId: safeUid,
+        dateKey,
+        displayName,
+        dailyScore: Math.max(0, Math.min(1_000_000_000, Math.floor(clean.dailyScoreTotal))),
+        bestRunScore: Math.max(0, Math.min(1_000_000_000, Math.floor(clean.dailyBestRunScore))),
+        runsToday: Math.max(1, Math.min(100_000, Math.floor(clean.dailyRunsToday || 1))),
+        bestCombo: Math.max(1, Math.min(1000, Math.floor(clean.dailyBestCombo || 1))),
+        truckColor: clean.truckColor,
+        isPublic: clean.isPublicLeaderboard,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const cur = existingSnap.data();
+      const nextDailyScore = Math.max(
+        Number(cur.dailyScore || 0),
+        Math.floor(clean.dailyScoreTotal)
+      );
+      const nextBestRun = Math.max(
+        Number(cur.bestRunScore || 0),
+        Math.floor(clean.dailyBestRunScore)
+      );
+      const nextRuns = Math.max(
+        Number(cur.runsToday || 0),
+        Math.floor(clean.dailyRunsToday || 1)
+      );
+      const nextBestCombo = Math.max(
+        Number(cur.bestCombo || 1),
+        Math.floor(clean.dailyBestCombo || 1)
+      );
+      await updateDoc(ref, {
+        displayName,
+        dailyScore: Math.min(1_000_000_000, nextDailyScore),
+        bestRunScore: Math.min(1_000_000_000, nextBestRun),
+        runsToday: Math.min(100_000, nextRuns),
+        bestCombo: Math.min(1000, nextBestCombo),
+        truckColor: clean.truckColor,
+        isPublic: clean.isPublicLeaderboard,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('offline') || msg.includes('unavailable')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function subscribeDailyLeaderboard(
+  dateKey: string,
+  onData: (entries: DailyLeaderboardEntry[]) => void,
+  onError?: (err: unknown) => void
+) {
+  if (!isValidDateKey(dateKey)) {
+    onData([]);
+    return () => {};
+  }
+  const path = 'daily_leaderboard';
+  const q = query(
+    collection(db, 'daily_leaderboard'),
+    where('isPublic', '==', true),
+    where('dateKey', '==', dateKey),
+    limit(50)
+  );
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const entries: DailyLeaderboardEntry[] = [];
+      snap.forEach((docSnap) => {
+        const d = docSnap.data();
+        const updatedAtMs =
+          d.updatedAt instanceof Timestamp ? d.updatedAt.toMillis() : Date.now();
+        entries.push({
+          ownerId: String(d.ownerId || docSnap.id),
+          dateKey: String(d.dateKey || dateKey),
+          displayName: String(d.displayName || 'CozyPlower'),
+          dailyScore: Number(d.dailyScore || 0),
+          bestRunScore: Number(d.bestRunScore || 0),
+          runsToday: Number(d.runsToday || 0),
+          bestCombo: Number(d.bestCombo || 1),
+          truckColor: (d.truckColor as TruckColor) || 'coral',
+          isPublic: Boolean(d.isPublic),
+          updatedAtMs,
+        });
+      });
+      entries.sort((a, b) => b.dailyScore - a.dailyScore || b.bestRunScore - a.bestRunScore);
       onData(entries);
     },
     (error) => {
